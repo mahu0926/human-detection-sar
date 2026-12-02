@@ -1,0 +1,6 @@
+path: ../datasets/Heridal_random
+train: train/images
+val: val/images
+test: test/images
+names:
+  0: person

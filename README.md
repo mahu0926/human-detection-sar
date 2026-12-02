@@ -40,6 +40,56 @@ End-to-end person detection on the team's shared test sets (`test_images/`), the
 
 Full report with charts and annotated examples: [`runs/moe_eval_sar/report.html`](runs/moe_eval_sar/report.html) (download or clone, then open it in a browser). Baseline and Multi-domain numbers are from the team's YOLOv5 `val.py` runs.
 
+### SAHI on the Heridal baseline
+
+Not yet run with the released baseline weights, so no numbers are reported.
+
+| Test set | Model | mAP@50 | mAP@50:95 |
+|---|---|---|---|
+| Heridal_random test (159 img, 288 persons) | Baseline, full image | not yet run | not yet run |
+| | Baseline + SAHI (1280 px slices) | not yet run | not yet run |
+
+`baselines/sahi` scores with torchmetrics (at most 100 detections per image), so its numbers will not be directly comparable to the table above. The default 1280 px slices are resized to 640 for inference.
+
+### Caveats on possible train/test overlap
+
+- **Maritime.** The expert was trained on a by-video split of SeaDronesSee's official train set (7,590 images). The shared test set appears to be a random 10% of the pooled official train + val images (about 10,477). If so, roughly 72% of it was in the expert's training set. The expert's best mAP@50 on its own held-out videos was 0.657, against 0.806 here. Not yet confirmed image by image.
+- **Gate.** It was trained on dataset splits that differ from the shared test sets, so some test images may have been seen in training and the 100% routing figure may be optimistic.
+- **`runs/moe_eval/`.** The vegetation expert was trained on a different Heridal split: of the 12 example images there, 3 are in its training split and 6 in its validation split. Use `runs/moe_eval_sar/` instead.
+
+## Model lineage
+
+All detectors are YOLOv5s trained at 640 px. The vegetation and maritime experts were trained on **full images**, not tiles; nothing in the urban or multi-domain checkpoints' recorded options indicates tiling, but their training data was not checked.
+
+```
+yolov5s.pt (COCO)
+└─ visdrone_best.pt (VisDrone, stage 1)
+   ├─ heridal_random_best.pt      Heridal baseline = vegetation expert
+   ├─ best_seabornsee.pt          maritime expert (SeaDronesSee)
+   ├─ nitc_expert_export/…/best.pt  urban expert (NITC)
+   └─ multidomain_{downsampled,weighted}.pt
+```
+
+| File in `weights/` | MB | Training options |
+|---|---|---|
+| `visdrone_best.pt` | 14.3 | `configs/train/stage1_visdrone.opt.yaml` |
+| `heridal_random_best.pt` | 14.4 | `configs/train/stage2_heridal_random.opt.yaml` |
+| `best_seabornsee.pt` | 56.7 | `configs/train/stage2_sds.opt.yaml` |
+| `nitc_expert_export/weights/best.pt` | 14.3 | `configs/train/nitc_expert.opt.yaml` |
+| `multidomain_downsampled.pt` | 14.4 | see the report |
+| `multidomain_weighted.pt` | 14.4 | `reweighting/` |
+| `gate_best.pt` | 17.0 | `config.yaml` (`train`) |
+
+All YOLOv5 runs use `configs/train/hyp.scratch-high.yaml`. Dataset YAMLs are in `configs/data/`; YOLOv5 resolves their relative `path` against its own folder, so edit `path` to your layout. The VisDrone person YAML is not included yet.
+
+To retrain the Heridal baseline from a YOLOv5 checkout:
+
+```bash
+python train.py --weights <repo>/weights/visdrone_best.pt --data <repo>/configs/data/heridal_random.yaml \
+  --hyp <repo>/configs/train/hyp.scratch-high.yaml --img 640 --batch 32 --epochs 400 --patience 50 \
+  --cos-lr --cache ram --workers 4 --seed 0 --name stage2_heridal_random
+```
+
 ## Setup
 
 ```bash
@@ -57,6 +107,8 @@ Heridal Human Detection.v1i.yolov5pytorch/  # vegetation (Roboflow export)
 extra_urban/VisDrone2019-DET-train/         # extra urban images, gate training only
 test_images/                                # team's shared test sets (sar_person_*_test/)
 ```
+
+The SAHI scripts use our 70/20/10 Heridal split, `Heridal_random/{train,val,test}/{images,labels}` (ask the team for the archive). Set its location with `sahi.dataset` in `config.yaml`. `tools/sds_to_yolo.py --src <SeaDronesSee> --dst <out>` builds the maritime expert's dataset. For SeaDronesSee, run `eval_sahi` with `--test-list baselines/sahi/splits/seadronessee_test.txt`: these are the 1,047 test images the report uses (rebuilt by `tools/sds_team_test_list.py`). `sds/test` (1,547 images) is SeaDronesSee's official val, a different set.
 
 ## Run
 
@@ -76,6 +128,18 @@ python build_gate_cache.py                 # one-time 320px image cache (~3 min)
 python train_gate.py                       # -> weights/gate_best.pt
 python eval_gate.py --split test           # accuracy + confusion matrix -> runs/gate_eval/
 ```
+
+To run the baseline with and without SAHI (from this folder, needs a GPU by default):
+
+```bash
+python -m pip install -r baselines/sahi/requirements.txt
+python -m baselines.sahi.check_eval             # ground truth vs itself, should give mAP 1.0
+python -m baselines.sahi.eval_sahi --no-slice   # baseline, full image
+python -m baselines.sahi.eval_sahi              # baseline + SAHI
+python -m baselines.sahi.make_tiles             # optional: build the 640 px tile dataset
+```
+
+`python -m baselines.sahi.demo_sahi` compares both modes on one image, using stock `yolov5s.pt` (set `sahi.demo.weights`). Paths and settings are in the `sahi` block of `config.yaml`.
 
 `eval_moe.py` also writes `results_table.md` and `results_table.tex`: per-test-set Precision / Recall / mAP@50 / mAP@50:95 plus a mean-over-domains row, in the same layout as the team table. To add the team's Baseline and Multi-domain models as rows, list their weights in `config.yaml`:
 
@@ -99,7 +163,11 @@ moe/                 library code
   experts.py         YOLOv5 experts, router, box merging
   utils.py           config, device, seed
 build_gate_cache.py  train_gate.py  eval_gate.py  ood_check.py  run_moe.py  eval_moe.py
+baselines/sahi/      SAHI evaluation, label check, demo and tiling
+configs/             dataset YAMLs and recorded training options
+reweighting/         data preparation and domain-balanced training
 tools/audit_datasets.py   one-off dataset audit -> docs/audit_report.md
+tools/sds_to_yolo.py      SeaDronesSee -> YOLO layout
 config.yaml          all settings
 weights/             gate + expert checkpoints (YOLOv5 code in weights/nitc_expert_export/yolov5)
 ```

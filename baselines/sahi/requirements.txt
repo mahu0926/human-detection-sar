@@ -1,0 +1,6 @@
+# Extra packages for baselines/sahi, on top of the root requirements.txt.
+sahi
+yolov5            # SAHI's yolov5 model type
+torchmetrics
+pycocotools
+setuptools<81     # the yolov5 package still imports pkg_resources

@@ -1,0 +1,7 @@
+# SeaDronesSee, swimmers only, made by tools/sds_to_yolo.py (train/val split by video).
+path: ../datasets/sds
+train: train/images
+val: val/images
+test: test/images
+names:
+  0: person

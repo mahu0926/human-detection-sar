@@ -20,3 +20,20 @@ __pycache__/
 
 # Stray downloads such as stock yolov5s.pt (everything in weights/ is committed)
 /*.pt
+
+# Generated outputs. Reports already committed under runs/ stay tracked;
+# use `git add -f` to add a new one.
+outputs/
+runs/
+*.py[cod]
+
+# Datasets used by baselines/sahi and the training configs
+/datasets/
+/heridal/
+/heridal_tiles/
+/Heridal_random/
+/sds/
+
+# Scratch checkpoints (final weights belong in weights/)
+/baselines/**/*.pt
+/configs/**/*.pt

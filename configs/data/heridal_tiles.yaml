@@ -1,0 +1,6 @@
+# 640px tiles of Heridal_random, made by baselines/sahi/make_tiles.py (test is not tiled).
+path: ../datasets/heridal_tiles
+train: train/images
+val: val/images
+names:
+  0: person

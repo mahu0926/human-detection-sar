@@ -89,3 +89,30 @@ datasets:
     class_id: 2
     class_name: vegetation
     preserve_splits: false
+
+# SAHI sliced inference on the YOLOv5 Heridal baseline 
+sahi:
+  device: cuda:0
+  dataset: ../heridal/Heridal_random 
+  tiles_dir: ../heridal_tiles  
+  names_yaml: ../yolov5/data/heridal.yaml 
+  output_dir: baselines/sahi/outputs
+  eval:
+    weights: weights/heridal_random_best.pt
+    conf: 0.001
+    image_size: 640
+    slice: 640
+    overlap: 0.2
+  demo:
+    weights: ../sahi_exp/yolov5s.pt
+    image: test_BLI_0004_JPG.rf.f5ef339c3eec4c93e4e74ff18bf29f01.jpg
+    conf: 0.25
+    slice: 256
+    overlap: 0.2
+  tiles:
+    tile: 640
+    overlap: 0.2
+    min_vis: 0.5
+    neg_keep: 0.15
+    seed: 0
+    splits: [train, val]
