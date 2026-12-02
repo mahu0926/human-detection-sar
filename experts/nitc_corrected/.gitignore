@@ -1,0 +1,6 @@
+# Local-only: created by the README steps, never commit
+yolov5/
+datasets/
+runs/
+.venv/
+.config/

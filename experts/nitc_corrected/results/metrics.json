@@ -1,0 +1,36 @@
+{
+  "model": "YOLOv5s (person, nc=1), init from VisDrone-person stage-1 checkpoint",
+  "weights": "weights/best.pt",
+  "weights_sha256": "e64b8e2a6ec6677090f25887c9d2ccd3a4009eea4c4bb9eec0f729d205376892",
+  "init_checkpoint_sha256": "1ca5b545c51541f256d2d971b5834a1e96f5439674a680649978f4ad5ffa3bbf",
+  "yolov5_commit": "794e40d9c2a3e4fe3c0014db6b6924ec0160d498",
+  "training": {
+    "hardware": "Modal, 1x NVIDIA L40S",
+    "epochs_configured": 400,
+    "epochs_run": 94,
+    "early_stopped": true,
+    "patience": 50,
+    "best_epoch_0based": 43,
+    "selection": "YOLOv5 fitness = 0.1*mAP50 + 0.9*mAP50:95 on the val scene"
+  },
+  "eval_command": "val.py --task test --imgsz 640 --batch-size 32 --conf-thres 0.001 --iou-thres 0.6 (scripts/evaluate.sh)",
+  "val": {
+    "scene": "L3_covered_terrace",
+    "images": 220,
+    "boxes": 1992,
+    "precision": 0.838,
+    "recall": 0.687,
+    "mAP50": 0.794,
+    "mAP50_95": 0.388
+  },
+  "test": {
+    "scene": "L1_rooftop_hose",
+    "images": 370,
+    "boxes": 3206,
+    "precision": 0.854,
+    "recall": 0.756,
+    "mAP50": 0.83,
+    "mAP50_95": 0.487
+  },
+  "note": "Scene-disjoint split; test is a single held-out location. Values as printed by YOLOv5 val.py (3 decimals)."
+}

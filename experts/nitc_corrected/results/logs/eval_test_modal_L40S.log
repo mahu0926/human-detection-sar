@@ -1,0 +1,21 @@
+✓ Initialized. View run at 
+https://modal.com/apps/chetnadn/main/ap-QdyEmXkUS0HYQGWB3QuzBt
+✓ Created objects.
+├── ✓ Uploaded /home/adita/nitc_pkg/nitc_expert_corrected/modal_app.py
+├── ✓ Uploaded /home/adita/nitc_pkg/nitc_expert_corrected
+├── ✓ Created Function verify.
+├── ✓ Created Function smoke.
+├── ✓ Created Function train.
+└── ✓ Created Function evaluate.
+== python val.py --weights /vol/runs/train/nitc_expert_scene/weights/best.pt --data /tmp/nitc_scene_modal.yaml --task test --imgsz 640 --batch-size 32 --device 0 --conf-thres 0.001 --iou-thres 0.6 --verbose --project /vol/runs/eval --name nitc_expert_scene_best_nitc_scene_test --exist-ok
+[34m[1mval: [0mdata=/tmp/nitc_scene_modal.yaml, weights=['/vol/runs/train/nitc_expert_scene/weights/best.pt'], batch_size=32, imgsz=640, conf_thres=0.001, iou_thres=0.6, max_det=300, task=test, device=0, workers=8, single_cls=False, augment=False, verbose=True, save_txt=False, save_hybrid=False, save_conf=False, save_json=False, project=/vol/runs/eval, name=nitc_expert_scene_best_nitc_scene_test, exist_ok=True, half=False, dnn=False
+YOLOv5 🚀 v7.0-560-g794e40d9 Python-3.11.12 torch-2.11.0+cu128 CUDA:0 (NVIDIA L40S, 45509MiB)
+Fusing layers... 
+Model summary: 68 layers, 7,012,822 parameters, 0 gradients, 15.8 GFLOPs
+[34m[1mtest: [0mScanning /__modal/volumes/vo-x3lLNCahCrJWYZu5nbyHXH/datasets/nitc_scene/labels/test.cache... 370 images, 0 backgrounds, 0 corrupt
+                   all        370       3206      0.854      0.756       0.83      0.487
+Speed: 0.1ms pre-process, 1.0ms inference, 1.4ms NMS per image at shape (32, 3, 640, 640)
+Results saved to [1m/vol/runs/eval/nitc_expert_scene_best_nitc_scene_test[0m
+Stopping app - local entrypoint completed.
+✓ App completed. View run at 
+https://modal.com/apps/chetnadn/main/ap-QdyEmXkUS0HYQGWB3QuzBt

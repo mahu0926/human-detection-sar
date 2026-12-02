@@ -1,0 +1,255 @@
+{
+  "n_images": 1824,
+  "counts": {
+    "train": 1234,
+    "val": 220,
+    "test": 370
+  },
+  "checks": {
+    "exact_file_sha256": {
+      "duplicate_groups": 0,
+      "cross_split_groups": 0,
+      "cross_split_images": 0
+    },
+    "exact_pixel_sha256": {
+      "duplicate_groups": 0,
+      "cross_split_groups": 0,
+      "cross_split_images": 0
+    },
+    "exact_label_sha256": {
+      "duplicate_groups": 0,
+      "cross_split_groups": 0,
+      "cross_split_images": 0
+    },
+    "manifest_sha256_matches_files": {
+      "mismatches": 0,
+      "examples": []
+    },
+    "near_duplicates": {
+      "val->train": {
+        "n": 220,
+        "dhash256_le": {
+          "5": [
+            0,
+            0.0
+          ],
+          "10": [
+            0,
+            0.0
+          ],
+          "20": [
+            0,
+            0.0
+          ],
+          "30": [
+            0,
+            0.0
+          ]
+        },
+        "phash64_le": {
+          "2": [
+            0,
+            0.0
+          ],
+          "4": [
+            0,
+            0.0
+          ],
+          "8": [
+            0,
+            0.0
+          ],
+          "10": [
+            0,
+            0.0
+          ]
+        },
+        "dhash256_nearest_min_median": [
+          86,
+          99.0
+        ],
+        "phash64_nearest_min_median": [
+          18,
+          20.0
+        ],
+        "box_match_iou50_to_nearest": {
+          "mean": 0.0022,
+          "images_ge_0.8": [
+            0,
+            0.0
+          ]
+        }
+      },
+      "test->train": {
+        "n": 370,
+        "dhash256_le": {
+          "5": [
+            0,
+            0.0
+          ],
+          "10": [
+            0,
+            0.0
+          ],
+          "20": [
+            0,
+            0.0
+          ],
+          "30": [
+            0,
+            0.0
+          ]
+        },
+        "phash64_le": {
+          "2": [
+            0,
+            0.0
+          ],
+          "4": [
+            0,
+            0.0
+          ],
+          "8": [
+            0,
+            0.0
+          ],
+          "10": [
+            0,
+            0.0
+          ]
+        },
+        "dhash256_nearest_min_median": [
+          83,
+          97.0
+        ],
+        "phash64_nearest_min_median": [
+          16,
+          20.0
+        ],
+        "box_match_iou50_to_nearest": {
+          "mean": 0.0058,
+          "images_ge_0.8": [
+            0,
+            0.0
+          ]
+        }
+      },
+      "test->val": {
+        "n": 370,
+        "dhash256_le": {
+          "5": [
+            0,
+            0.0
+          ],
+          "10": [
+            0,
+            0.0
+          ],
+          "20": [
+            0,
+            0.0
+          ],
+          "30": [
+            0,
+            0.0
+          ]
+        },
+        "phash64_le": {
+          "2": [
+            0,
+            0.0
+          ],
+          "4": [
+            0,
+            0.0
+          ],
+          "8": [
+            0,
+            0.0
+          ],
+          "10": [
+            0,
+            0.0
+          ]
+        },
+        "dhash256_nearest_min_median": [
+          89,
+          108.0
+        ],
+        "phash64_nearest_min_median": [
+          16,
+          24.0
+        ],
+        "box_match_iou50_to_nearest": {
+          "mean": 0.0054,
+          "images_ge_0.8": [
+            0,
+            0.0
+          ]
+        }
+      }
+    },
+    "cross_split_components": {
+      "strict dHash<=10": {
+        "components": 990,
+        "components_spanning_splits": 0,
+        "images_in_them": {
+          "train": 0,
+          "val": 0,
+          "test": 0
+        }
+      },
+      "dHash<=20": {
+        "components": 467,
+        "components_spanning_splits": 0,
+        "images_in_them": {
+          "train": 0,
+          "val": 0,
+          "test": 0
+        }
+      },
+      "pHash<=10 | dHash<=30": {
+        "components": 72,
+        "components_spanning_splits": 0,
+        "images_in_them": {
+          "train": 0,
+          "val": 0,
+          "test": 0
+        }
+      },
+      "loose pHash<=12 | dHash<=40": {
+        "components": 49,
+        "components_spanning_splits": 0,
+        "images_in_them": {
+          "train": 0,
+          "val": 0,
+          "test": 0
+        }
+      }
+    },
+    "scene_ids": {
+      "scene_to_split": {
+        "L1_rooftop_hose": "test",
+        "L2_maroon_building": "train",
+        "L3_covered_terrace": "val",
+        "L4_greyroof_rooftop": "train",
+        "L5_blue_building": "train"
+      },
+      "scenes_in_multiple_splits": {}
+    }
+  },
+  "random_pair_baseline": {
+    "dhash256_pct_1_5_50": [
+      50.870000000000005,
+      106.0,
+      127.0
+    ],
+    "phash64_pct_1_5_50": [
+      10.0,
+      24.0,
+      32.0
+    ]
+  },
+  "hard_failures": [],
+  "result": "PASS"
+}

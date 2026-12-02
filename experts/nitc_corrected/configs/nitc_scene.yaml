@@ -1,0 +1,19 @@
+# NITC Human expert -- single-class (person) YOLOv5 dataset config, SCENE-DISJOINT split.
+#
+# Split: whole physical locations (scenes) are assigned to one split; no scene, video clip or
+#   near-duplicate frame crosses splits (audit: docs/split_audit.json, tools/audit_split.py).
+#   train = L2_maroon_building + L4_greyroof_rooftop + L5_blue_building   1234 images
+#   val   = L3_covered_terrace                                             220 images
+#   test  = L1_rooftop_hose                                                370 images
+#   Source of truth: splits/nitc_scene_split.csv (also lists the original team split per image).
+# Classes: labels received single-class (0 = person); unmodified.
+#
+# 'path' is relative: YOLOv5 resolves it against the yolov5/ repo root, so keep yolov5/ next to datasets/.
+path: ../datasets/nitc_scene
+train: images/train # 1234 images
+val: images/val # 220 images
+test: images/test # 370 images
+
+nc: 1
+names:
+  0: person

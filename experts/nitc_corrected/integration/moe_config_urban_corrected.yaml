@@ -1,0 +1,14 @@
+# Drop-in override for the MoE `config.yaml` to use the corrected NITC (urban) expert.
+# NOT applied on main or on this branch: the existing config.yaml still points at the old expert.
+# Apply by copying these keys into a COPY of config.yaml (e.g. `cp config.yaml config_urban_corrected.yaml`).
+# Same YOLOv5 commit (794e40d9), same single class `person`, same 640 input -> no code change in moe/experts.py.
+experts:
+  weights:
+    urban: experts/nitc_corrected/weights/best.pt      # was weights/nitc_expert_export/weights/best.pt
+  repo: weights/nitc_expert_export/yolov5               # unchanged (identical commit)
+eval:
+  test_sets:
+    # Corrected held-out NITC test scene (370 imgs). Build it first:
+    #   python experts/nitc_corrected/tools/build_dataset.py --src <original NITC files>
+    # Labels are found by swapping images/ -> labels/, which this layout satisfies.
+    urban: experts/nitc_corrected/datasets/nitc_scene/images/test
