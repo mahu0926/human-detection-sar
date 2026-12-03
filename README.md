@@ -34,7 +34,7 @@ End-to-end person detection on the team's shared test sets (`test_images/`), the
 | | Multi-domain (weighted) | | | **0.893** | **0.549** |
 | | **MoE (ours)** | | | 0.866 | 0.514 |
 
-- The gate routes **100%** of the 1,388 test images to the correct expert.
+- The gate routes **99.86%** of the 1,388 test images to the correct expert (1,386; two maritime images go to the urban expert). It trains only on the shared train/val split, so it never sees these test images.
 - MoE vs. Baseline: mean mAP@50 0.339 → 0.866. MoE matches downsampled multi-domain fine-tuning (0.866 vs 0.860) and beats it on maritime (+0.046), but multi-domain with weighted sampling is best overall (0.893).
 - Routing matters: running all 3 experts on every image and merging with NMS gives only 0.757 mean mAP@50 (3x the compute); each expert alone scores 0.28–0.34.
 
@@ -51,9 +51,7 @@ python -m pip install -r requirements.txt
 Put the datasets in this folder under these names (paths are set in `config.yaml`):
 
 ```
-seadronessee/                               # maritime (Hugging Face: dronefreak/SeaDronesSee)
-NTIC_human_dataset_70_percent/              # urban
-Heridal Human Detection.v1i.yolov5pytorch/  # vegetation (Roboflow export)
+sar_person/                                 # team's shared train/val/test split: images/<dataset>/<split> for seadronessee, ntic, heridal
 extra_urban/VisDrone2019-DET-train/         # extra urban images, gate training only
 test_images/                                # team's shared test sets (sar_person_*_test/)
 ```
@@ -106,7 +104,7 @@ weights/             gate + expert checkpoints (YOLOv5 code in weights/nitc_expe
 
 ## Notes
 
-- Test sets: `eval.test_sets` in `config.yaml` points at the team's shared split in `test_images/`. The gate's own training/validation splits (official NTIC and Heridal splits, SeaDronesSee val split by frame ID) are separate; `runs/moe_eval/` holds an earlier evaluation on those.
+- Test sets: `eval.test_sets` in `config.yaml` points at the team's shared split in `test_images/`. The gate trains only on the shared train/val split in `sar_person/` (seed 0), so it never sees these test images. `runs/moe_eval/` is an older evaluation from before the gate was retrained (old gate, trained on each dataset's official folders, which overlapped this test set).
 - These are in-domain results, and NTIC test frames come from the same videos as its training frames, so urban scores are optimistic.
 - Some SeaDronesSee labels are offset by a few pixels, which lowers maritime mAP even where detections are correct.
 - `ood_check.py --source <folder> --expect urban` routes outside images to check the gate learned terrain, not dataset cues (VisDrone val: 100% urban).

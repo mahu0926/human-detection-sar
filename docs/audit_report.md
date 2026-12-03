@@ -34,6 +34,8 @@ Aspect is width/height, reported as min / median / max.
 
 ## Gate label counts
 
+> **Update (Dec 2026):** the counts and split rules in this section describe the original gate setup (each dataset's official folders). The gate was since retrained on the team's shared `sar_person` split (train / val / test): SeaDronesSee 7,334 / 2,096 / 1,047, NITC 1,277 / 365 / 182, Heridal 1,105 / 315 / 159, plus 6,471 VisDrone train images for the urban class. See the README.
+
 These counts are what the gate trains on. They are not object-instance counts.
 
 | Class | Train | Val | Test | Total | Share |
