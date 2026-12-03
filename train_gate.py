@@ -3,6 +3,8 @@
 Usage:
     python train_gate.py --config config.yaml
     python train_gate.py --backbone resnet18 --epochs 15
+    python train_gate.py --config configs/gate_teamsplit.yaml \
+        --output weights/gate_teamsplit.pt --history runs/gate_train_teamsplit/history.csv
 """
 
 from __future__ import annotations
@@ -39,6 +41,8 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--lr", type=float, default=None)
     parser.add_argument("--device", default=None, help="mps, cuda, or cpu")
     parser.add_argument("--output", default="weights/gate_best.pt")
+    parser.add_argument("--history", default="runs/gate_train/history.csv",
+                        help="per-epoch CSV, relative to the repo root")
     return parser.parse_args()
 
 
@@ -174,7 +178,7 @@ def main() -> None:
     )
 
     output = project_root() / args.output
-    history_path = project_root() / "runs" / "gate_train" / "history.csv"
+    history_path = project_root() / args.history
     history_path.parent.mkdir(parents=True, exist_ok=True)
 
     best_f1 = -1.0

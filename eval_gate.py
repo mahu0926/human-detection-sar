@@ -237,6 +237,32 @@ def main() -> None:
     save_error_grid(chosen, names, grid_path)
     metrics_path = output / "metrics.md"
     write_metrics(metrics_path, args.split, accuracy, names, precision, recall, f1, support, present)
+
+    # Confusion matrix, lowest top-1 confidence per true class, per-image predictions.
+    top1 = probs.max(axis=1) if len(probs) else np.zeros(0)
+    extra = ["", "Confusion matrix (rows = true, columns = predicted):", "",
+             "| true \\ pred | " + " | ".join(names) + " |",
+             "| --- | " + " | ".join("---:" for _ in names) + " |"]
+    for index, name in enumerate(names):
+        extra.append(f"| {name} | " + " | ".join(str(int(v)) for v in matrix[index]) + " |")
+    extra += ["", "| Class | Accuracy (recall) | Lowest top-1 confidence | Image |", "| --- | ---: | ---: | --- |"]
+    print("Confusion matrix (rows = true):")
+    print(matrix)
+    for index, name in enumerate(names):
+        rows = np.flatnonzero(targets == index)
+        if len(rows) == 0:
+            extra.append(f"| {name} | - | - | - |")
+            continue
+        low = rows[np.argmin(top1[rows])]
+        extra.append(f"| {name} | {recall[index]:.4f} | {top1[low]:.4f} | {Path(paths[low]).name} |")
+        print(f"{name:<14} lowest top-1 confidence {top1[low]:.4f}  ({Path(paths[low]).name}, "
+              f"pred {names[int(predictions[low])]})")
+    with metrics_path.open("a") as handle:
+        handle.write("\n".join(extra) + "\n")
+    with (output / "predictions.csv").open("w") as handle:
+        handle.write("path,true,pred," + ",".join(f"p_{n}" for n in names) + "\n")
+        for path, true, pred, prob in zip(paths, targets, predictions, probs):
+            handle.write(f"{path},{names[int(true)]},{names[int(pred)]}," + ",".join(f"{v:.6f}" for v in prob) + "\n")
     print(f"Confusion matrix: {confusion_path}")
     print(f"Misclassified grid ({len(chosen)} of {len(errors)} errors): {grid_path}")
     print(f"Metrics: {metrics_path}")
