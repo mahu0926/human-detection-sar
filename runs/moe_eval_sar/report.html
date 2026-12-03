@@ -31,8 +31,8 @@ ul.notes li{margin:4px 0} code{background:var(--soft);padding:1px 5px;border-rad
 @media (max-width:760px){.two{grid-template-columns:1fr} .panel{grid-template-columns:1fr}}
 </style></head><body><main>
 <h1>Terrain-gated MoE · evaluation report</h1>
-<p class="sub">2026-10-23 16:36 · test set: custom folders (eval.test_sets) · expert input 640px · gate TTA off · top-2 threshold 0.75 · device mps</p>
-<div class="cards"><div class='card'><div class='k'>MoE top-2 · macro mAP@0.5</div><div class='v'>0.866</div><div class='s'>top-1: 0.866</div></div><div class='card'><div class='k'>Best single model</div><div class='v'>0.340</div><div class='s'>Expert 2 (urban) only</div></div><div class='card'><div class='k'>All 3 experts + NMS</div><div class='v'>0.757</div><div class='s'>3x the compute of MoE</div></div><div class='card'><div class='k'>Gate routing accuracy</div><div class='v'>100.0%</div><div class='s'>top-2 triggered on 0.0% of images</div></div></div>
+<p class="sub">2026-12-03 00:00 · test set: custom folders (eval.test_sets) · expert input 640px · gate TTA off · top-2 threshold 0.75 · device mps</p>
+<div class="cards"><div class='card'><div class='k'>MoE top-2 · macro mAP@0.5</div><div class='v'>0.866</div><div class='s'>top-1: 0.866</div></div><div class='card'><div class='k'>Best single model</div><div class='v'>0.340</div><div class='s'>Expert 2 (urban) only</div></div><div class='card'><div class='k'>All 3 experts + NMS</div><div class='v'>0.757</div><div class='s'>3x the compute of MoE</div></div><div class='card'><div class='k'>Gate routing accuracy</div><div class='v'>99.9%</div><div class='s'>top-2 triggered on 0.0% of images</div></div></div>
 
 <h2>Results table</h2>
 <p class="sub">Same layout as the team table. Bold = best per column within each test set. MoE (ours) = gate + top-1 routing. Copy-ready versions: <code>results_table.md</code>, <code>results_table.tex</code>.</p>
@@ -45,9 +45,9 @@ ul.notes li{margin:4px 0} code{background:var(--soft);padding:1px 5px;border-rad
 
 <h2>Gate routing</h2>
 <div class="two">
-<div><div class="scroll"><table><tr><th class="m">true terrain</th><th>images</th><th>routed correctly</th><th>top-2 triggered</th><th>mean max p</th></tr><tr><th class='m'>maritime</th><td>1047</td><td>100.0%</td><td>0.0%</td><td>1.000</td></tr><tr><th class='m'>urban</th><td>182</td><td>100.0%</td><td>0.0%</td><td>1.000</td></tr><tr><th class='m'>vegetation</th><td>159</td><td>100.0%</td><td>0.0%</td><td>1.000</td></tr></table></div>
+<div><div class="scroll"><table><tr><th class="m">true terrain</th><th>images</th><th>routed correctly</th><th>top-2 triggered</th><th>mean max p</th></tr><tr><th class='m'>maritime</th><td>1047</td><td>99.8%</td><td>0.0%</td><td>0.999</td></tr><tr><th class='m'>urban</th><td>182</td><td>100.0%</td><td>0.0%</td><td>1.000</td></tr><tr><th class='m'>vegetation</th><td>159</td><td>100.0%</td><td>0.0%</td><td>1.000</td></tr></table></div>
 <h2 style="margin-top:22px">Speed (mean per image)</h2>
-<div class="scroll"><table><tr><th class='m'>Gate (CNN)</th><td>47.0 ms</td></tr><tr><th class='m'>Expert 1 (maritime)</th><td>41.3 ms</td></tr><tr><th class='m'>Expert 2 (urban)</th><td>33.8 ms</td></tr><tr><th class='m'>Expert 3 (vegetation)</th><td>35.4 ms</td></tr><tr><th class='m'>MoE top-1 (gate + 1 expert)</th><td>83.8 ms</td></tr><tr><th class='m'>MoE top-2 (gate + 1–2 experts)</th><td>83.8 ms</td></tr><tr><th class='m'>Run all 3 experts</th><td>110.5 ms</td></tr></table></div></div>
+<div class="scroll"><table><tr><th class='m'>Gate (CNN)</th><td>43.4 ms</td></tr><tr><th class='m'>Expert 1 (maritime)</th><td>36.7 ms</td></tr><tr><th class='m'>Expert 2 (urban)</th><td>29.7 ms</td></tr><tr><th class='m'>Expert 3 (vegetation)</th><td>31.0 ms</td></tr><tr><th class='m'>MoE top-1 (gate + 1 expert)</th><td>75.9 ms</td></tr><tr><th class='m'>MoE top-2 (gate + 1–2 experts)</th><td>75.9 ms</td></tr><tr><th class='m'>Run all 3 experts</th><td>97.4 ms</td></tr></table></div></div>
 <img class="chart" src="charts/routing_confusion.png" alt="routing confusion">
 </div>
 

@@ -274,8 +274,8 @@
   "routing": {
     "confusion": [
       [
-        1047,
-        0,
+        1045,
+        2,
         0
       ],
       [
@@ -289,37 +289,37 @@
         159
       ]
     ],
-    "accuracy": 1.0,
+    "accuracy": 0.9985590778097982,
     "top2_rate_all": 0.0,
     "per_terrain": {
       "maritime": {
         "n": 1047,
-        "acc": 1.0,
+        "acc": 0.9980897803247374,
         "top2_rate": 0.0,
-        "mean_conf": 0.9999979138374329
+        "mean_conf": 0.999103307723999
       },
       "urban": {
         "n": 182,
         "acc": 1.0,
         "top2_rate": 0.0,
-        "mean_conf": 0.9999949932098389
+        "mean_conf": 0.9998560547828674
       },
       "vegetation": {
         "n": 159,
         "acc": 1.0,
         "top2_rate": 0.0,
-        "mean_conf": 0.9999990463256836
+        "mean_conf": 0.9999811053276062
       }
     }
   },
   "speed_ms": {
-    "Gate (CNN)": 46.95126051352439,
-    "Expert 1 (maritime)": 41.34700550266302,
-    "Expert 2 (urban)": 33.782468592170666,
-    "Expert 3 (vegetation)": 35.41165540855873,
-    "MoE top-1 (gate + 1 expert)": 83.79830368132187,
-    "MoE top-2 (gate + 1\u20132 experts)": 83.79830368132187,
-    "Run all 3 experts": 110.54112950339243
+    "Gate (CNN)": 43.40717603356218,
+    "Expert 1 (maritime)": 36.65775688705122,
+    "Expert 2 (urban)": 29.716457703302787,
+    "Expert 3 (vegetation)": 31.012326849759383,
+    "MoE top-1 (gate + 1 expert)": 75.86935651359997,
+    "MoE top-2 (gate + 1\u20132 experts)": 75.86935651359997,
+    "Run all 3 experts": 97.38654144011338
   },
   "threshold": 0.75,
   "imgsz": 640,
