@@ -1,0 +1,9 @@
+# Web app + image handling.  This is all you need for the UI-only (synthetic)
+# preview.  setup.sh additionally installs torch/torchvision and the
+# requirements of your yolov5 checkout for real inference.
+fastapi>=0.110
+uvicorn>=0.29
+python-multipart>=0.0.9
+pillow>=10.0
+numpy>=1.23.5
+pyyaml>=6.0

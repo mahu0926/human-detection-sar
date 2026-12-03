@@ -1,0 +1,11 @@
+.venv/
+__pycache__/
+*.pyc
+.DS_Store
+*.bak
+third_party/yolov5/
+ckp_dummy/
+dist/
+demo_images/*
+!demo_images/README.md
+!demo_images/.gitkeep

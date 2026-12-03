@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Cross-Environment Human Detection Demo</title>
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+  <header class="top">
+    <div>
+      <h1>Human detection in cross-environments</h1>
+      <p class="tagline">Drone-based search and rescue · every checkpoint, same image, side by side</p>
+    </div>
+    <div class="chips" id="chips" aria-label="System status"></div>
+  </header>
+
+  <div id="banner" class="banner" role="status" hidden></div>
+
+  <section class="controls" aria-label="Controls">
+    <label class="drop" id="drop" tabindex="0">
+      <input type="file" id="file" accept="image/*,.txt" multiple hidden>
+      <span class="drop-main">Choose an aerial image</span>
+      <span class="drop-sub">or drop / paste it here</span>
+    </label>
+
+    <div class="ctl">
+      <label for="conf">Confidence ≥ <output id="conf-out">0.25</output></label>
+      <input type="range" id="conf" min="0.05" max="0.95" step="0.01" value="0.25">
+    </div>
+
+    <label class="check"><input type="checkbox" id="scores"> Show scores</label>
+    <label class="check" title="Add two panels that run tiled inference (SAHI) on the full-resolution image - report section 5. Takes a few seconds; meant for large frames with tiny people (Heridal)."><input type="checkbox" id="sahi-toggle"> SAHI ablation</label>
+    <label class="check" id="tiles-label" hidden title="Draw the tile grid SAHI cuts the image into"><input type="checkbox" id="tiles-toggle"> Show tiles</label>
+    <label class="check" hidden title="Mark each detection correct / false alarm and show the people it missed"><input type="checkbox" id="show-gt" checked disabled> Show ground truth</label>
+
+    <div class="seg layout-seg" role="group" aria-label="Layout">
+      <button type="button" data-cols="2" class="on" aria-pressed="true">2 × 2</button>
+      <button type="button" data-cols="4" aria-pressed="false">1 × 4</button>
+    </div>
+
+    <button type="button" id="labels-btn" disabled title="Attach the YOLO .txt label file of the current image to get per-image metrics">Add labels (.txt)</button>
+    <input type="file" id="labels-file" accept=".txt,text/plain" hidden>
+    <button type="button" id="reset">Reset zoom</button>
+    <button type="button" id="export" class="primary" disabled>Export PNG</button>
+  </section>
+
+  <div id="gt-line" class="gt-line" hidden>
+    <span id="gt-info"></span>
+    <span id="gt-legend" class="legend" hidden>
+      <i class="sw ok"></i>correct <i class="sw bad"></i>false alarm (nothing there) <i class="sw near"></i>near a person, not counted <i class="sw miss"></i>missed person
+    </span>
+  </div>
+
+  <p id="abl-desc" class="abl-desc" hidden></p>
+
+  <div id="toast" class="toast" role="alert" hidden></div>
+
+  <main id="grid" class="grid cols-2" aria-live="polite"></main>
+
+  <section id="compare" class="compare" aria-label="Model comparison" hidden>
+    <h2>Comparison</h2>
+    <div class="cmp-wrap"><table id="cmp" class="cmp"></table></div>
+    <ul id="cmp-notes" class="cmp-notes"></ul>
+  </section>
+
+  <p class="hint">Scroll to zoom · drag to pan · double-click to reset &mdash; all panels move together, so you can compare the same spot across models.</p>
+
+  <p class="ver" id="ver"></p>
+
+  <details class="ckp">
+    <summary>Checkpoint status</summary>
+    <table id="ckp-table"></table>
+  </details>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>

@@ -1,0 +1,168 @@
+# ---------------------------------------------------------------------------
+# Demo configuration.  Edit paths / labels here - no code changes needed.
+# All paths are relative to this file.  Set CKP_DIR=/some/dir to look for the
+# checkpoint *file names* below in a different folder.
+# ---------------------------------------------------------------------------
+
+device: auto          # auto | cpu | cuda | mps   (auto: cuda > mps > cpu)
+half: false           # fp16 inference (CUDA only); keep false for fidelity
+img_size: 640         # YOLOv5 inference size (report: 640)
+nms_iou: 0.6          # per-model NMS IoU (report's evaluation protocol)
+detect_floor: 0.001   # models return every box >= this (the report's evaluation protocol); needed so
+                      # per-image mAP sees the whole precision-recall curve
+slider_min: 0.05      # lowest value of the UI confidence slider (the slider filters in the browser, no re-run)
+max_det: 300          # max boxes per image per model (val.py default)
+
+# Ground truth for per-image metrics.  When you upload  <name>.jpg  the app looks for
+# <name>.txt (YOLO format) anywhere under these folders; you can also attach a label file
+# in the UI ("Add labels").  Copy the datasets' `labels/` folders (or whole unzipped test
+# folders) into demo_images/ and they are found automatically.
+labels_dirs: [demo_images]
+# gt_class_ids: [0]   # optional: only these label classes count as people (default: all)
+
+# SAHI tiled inference (report section 5).  Used by the models of `type: sahi` below.
+# These values reproduce the team repo's run (branch submission/sahi-baseline: baselines/sahi/eval_sahi.py +
+# config.yaml `sahi.eval`: conf 0.001, image_size 640, slice 640, overlap 0.2).  That code calls SAHI's
+# get_sliced_prediction with only the slice size and overlap, so SAHI's own defaults apply:
+#   * perform_standard_pred=True -> one whole-image pass is added to the 48 tile passes
+#   * model NMS = yolov5 package defaults: IoU 0.45, max 1000 boxes
+#   * merge: GREEDYNMM/IOS is SAHI's default, but SAHI switches to NMS/IOU whenever the model confidence
+#     threshold is < 0.1 (0.001 here), so the merge is plain NMS (IoU >= 0.5)
+sahi:
+  slice_size: 640
+  overlap: 0.2
+  standard_pred: true
+  postprocess: nms         # nms | greedynmm
+  match_metric: iou        # iou | ios
+  match_threshold: 0.5
+  tile_nms_iou: 0.45
+  tile_max_det: 1000
+
+# Shown under the comparison table whenever the SAHI ablation panels are on.
+ablation_note: >-
+  SAHI numbers are from report section 5: measured on Heridal only, scored with SAHI's COCO-style
+  evaluator (not val.py), and the tile-trained model had 20 additional epochs of training.
+  Mean average recall rose from 0.455 (baseline + SAHI) to 0.574 (tile-trained + SAHI).
+
+# What to do when a checkpoint file is missing:
+#   true  -> that model returns clearly-labelled SYNTHETIC boxes (UI preview)
+#   false -> refuse to start (use this for the real demo).  Can also be forced
+#            with `python run.py --strict` or ALLOW_SYNTHETIC=0.
+# A checkpoint that EXISTS but fails to load is always an error, never faked.
+allow_synthetic: true
+
+# yolov5 source checkout needed to un-pickle the .pt files (see README).
+# Override with YOLOV5_DIR=/path/to/yolov5.
+yolov5_dir: third_party/yolov5
+
+# --- Terrain gate (MobileNetV3-Large, 3-class head) -------------------------
+gate:
+  checkpoint: ckp/gate.pt
+  classes: [maritime, urban, vegetation]   # output order used in gate training
+  threshold: 0.75     # max softmax prob below this -> top-2 routing
+  top2: true          # report's optional top-2 mode
+  merge_iou: 0.5      # NMS IoU used to merge the two experts' boxes
+
+# --- MoE experts (one YOLOv5s each) ----------------------------------------
+experts:
+  maritime:   ckp/expert_maritime.pt     # trained on SeaDronesSee
+  urban:      ckp/expert_urban.pt        # trained on NITC Person Rescue
+  vegetation: ckp/expert_vegetation.pt   # trained on Heridal
+
+# --- Tile-trained experts (used only by "Mixture of Experts + SAHI", never by the plain MoE panel) -----
+# Same gate, same routing; each expert was fine-tuned on 640 px full-resolution tiles so that SAHI's tiles
+# look like its training data.  The vegetation file is the same model as "Tile-trained + SAHI" below.
+experts_tile:
+  maritime:   ckp/expert_maritime_tile.pt
+  urban:      ckp/expert_urban_tile.pt
+  vegetation: ckp/expert_vegetation_tile.pt
+
+# terrain -> test set the benchmark columns refer to
+domains:
+  vegetation: Heridal
+  maritime:   SeaDronesSee
+  urban:      NITC
+
+# --- Panels, in display order ----------------------------------------------
+# benchmark = Table 3 of the mid-semester report (per-domain test sets).
+models:
+  - id: baseline
+    type: yolo
+    name: Baseline
+    subtitle: "YOLOv5s · VisDrone → Heridal (vegetation only)"
+    checkpoint: ckp/baseline.pt
+    benchmark:
+      map50:   {vegetation: 0.807, maritime: 0.187, urban: 0.024, mean: 0.339}
+      map5095: {vegetation: 0.415, maritime: 0.064, urban: 0.005, mean: 0.161}
+
+  - id: md_downsampled
+    type: yolo
+    name: "Multi-domain · Downsampled"
+    subtitle: "VisDrone → Heridal + SeaDronesSee (every 6th frame) + NITC"
+    checkpoint: ckp/multidomain_downsampled.pt
+    benchmark:
+      map50:   {vegetation: 0.828, maritime: 0.760, urban: 0.992, mean: 0.860}
+      map5095: {vegetation: 0.404, maritime: 0.320, urban: 0.814, mean: 0.513}
+
+  - id: md_weighted
+    type: yolo
+    name: "Multi-domain · Weighted"
+    subtitle: "VisDrone → Heridal + SeaDronesSee + NITC, weighted sampling (α = 0.5)"
+    checkpoint: ckp/multidomain_weighted.pt
+    benchmark:
+      map50:   {vegetation: 0.835, maritime: 0.866, urban: 0.990, mean: 0.893}
+      map5095: {vegetation: 0.442, maritime: 0.441, urban: 0.814, mean: 0.549}
+
+  - id: moe
+    type: moe
+    name: Mixture of Experts
+    subtitle: "MobileNetV3 terrain gate → maritime / urban / vegetation YOLOv5s expert"
+    benchmark:
+      map50:   {vegetation: 0.801, maritime: 0.806, urban: 0.992, mean: 0.866}
+      map5095: {vegetation: 0.369, maritime: 0.371, urban: 0.800, mean: 0.514}
+
+  # --- SAHI ablation: shown only when "SAHI ablation" is switched on in the page.  Each SAHI panel sits next
+  # to the model it wraps (`base`): the same detector, run on every tile of the full-resolution image.
+  # Report section 5 evaluated only "Baseline + SAHI" and "Tile-trained + SAHI" (on Heridal); SAHI on the
+  # other models is an exploratory extension and has no reported numbers.
+  - id: baseline_sahi
+    type: sahi
+    group: ablation
+    base: baseline
+    name: "Baseline + SAHI"
+    subtitle: "Baseline weights on 640 px tiles of the full-resolution image + one whole-image pass"
+    benchmark:
+      map50:   {vegetation: 0.622}
+      map5095: {vegetation: 0.294}
+
+  - id: md_downsampled_sahi
+    type: sahi
+    group: ablation
+    base: md_downsampled
+    name: "Multi-domain · Downsampled + SAHI"
+    subtitle: "Same weights as the panel to the left, run on tiles (not in the report)"
+
+  - id: md_weighted_sahi
+    type: sahi
+    group: ablation
+    base: md_weighted
+    name: "Multi-domain · Weighted + SAHI"
+    subtitle: "Same weights as the panel to the left, run on tiles (not in the report)"
+
+  - id: moe_sahi
+    type: sahi
+    group: ablation
+    base: moe
+    expert_set: tile                         # use the tile-trained experts (experts_tile above)
+    name: "Mixture of Experts + SAHI"
+    subtitle: "Gate picks the terrain on the whole image; that terrain's tile-trained expert runs on tiles (not in the report)"
+
+  - id: tiletrained_sahi
+    type: sahi
+    group: ablation
+    name: "Tile-trained + SAHI"
+    subtitle: "Baseline fine-tuned 20 epochs on full-resolution tiles, then SAHI"
+    checkpoint: ckp/expert_vegetation_tile.pt   # the team repo's yolov5s_visdrone_heridal_tiles.pt, renamed; also MoE + SAHI's vegetation expert
+    benchmark:
+      map50:   {vegetation: 0.810}
+      map5095: {vegetation: 0.435}
