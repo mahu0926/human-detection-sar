@@ -1,0 +1,31 @@
+method,terrain,mAP50,mAP50-95,precision,recall,f1,n_gt,n_pred
+Expert 1 (maritime) only,maritime,0.8716,0.4454,0.8821,0.8644,0.8731,4372,16769
+Expert 1 (maritime) only,All (pooled),0.6587,0.3335,0.8627,0.6270,0.7262,6027,23948
+Expert 1 (maritime) only,urban,0.0125,0.0045,0.0225,0.0380,0.0283,1367,2307
+Expert 1 (maritime) only,vegetation,0.0346,0.0109,0.0961,0.0868,0.0912,288,4872
+Expert 1 (maritime) only,Macro avg,0.3062,0.1536,0.3336,0.3297,0.3309,,
+Expert 2 (urban) only,maritime,0.0230,0.0101,0.0329,0.0311,0.0320,4372,4138
+Expert 2 (urban) only,All (pooled),0.2599,0.2004,0.8988,0.2285,0.3643,6027,24157
+Expert 2 (urban) only,urban,0.9915,0.8002,0.9804,0.9873,0.9838,1367,2296
+Expert 2 (urban) only,vegetation,0.0035,0.0010,0.0267,0.0312,0.0288,288,17723
+Expert 2 (urban) only,Macro avg,0.3393,0.2704,0.3467,0.3499,0.3482,,
+Expert 3 (vegetation) only,maritime,0.1959,0.0641,0.3573,0.2726,0.3093,4372,34930
+Expert 3 (vegetation) only,All (pooled),0.1837,0.0649,0.3634,0.2403,0.2893,6027,46277
+Expert 3 (vegetation) only,urban,0.0062,0.0016,0.0651,0.0183,0.0286,1367,8463
+Expert 3 (vegetation) only,vegetation,0.8007,0.3692,0.8030,0.7812,0.7920,288,2884
+Expert 3 (vegetation) only,Macro avg,0.3343,0.1450,0.4084,0.3574,0.3766,,
+MoE top-1,maritime,0.8716,0.4454,0.8821,0.8644,0.8731,4372,16769
+MoE top-1,All (pooled),0.9017,0.5387,0.8976,0.8782,0.8878,6027,21949
+MoE top-1,urban,0.9915,0.8002,0.9804,0.9873,0.9838,1367,2296
+MoE top-1,vegetation,0.8007,0.3692,0.8030,0.7812,0.7920,288,2884
+MoE top-1,Macro avg,0.8879,0.5383,0.8885,0.8776,0.8830,,
+MoE top-2,maritime,0.8716,0.4454,0.8821,0.8644,0.8731,4372,16769
+MoE top-2,All (pooled),0.9017,0.5387,0.8976,0.8782,0.8878,6027,21949
+MoE top-2,urban,0.9915,0.8002,0.9804,0.9873,0.9838,1367,2296
+MoE top-2,vegetation,0.8007,0.3692,0.8030,0.7812,0.7920,288,2884
+MoE top-2,Macro avg,0.8879,0.5383,0.8885,0.8776,0.8830,,
+All 3 experts + NMS,maritime,0.6868,0.3299,0.6859,0.7916,0.7350,4372,36900
+All 3 experts + NMS,All (pooled),0.7980,0.4680,0.7469,0.8097,0.7770,6027,63642
+All 3 experts + NMS,urban,0.9829,0.7773,0.9692,0.9561,0.9626,1367,9659
+All 3 experts + NMS,vegetation,0.7119,0.3291,0.7816,0.6701,0.7216,288,17083
+All 3 experts + NMS,Macro avg,0.7939,0.4788,0.8122,0.8060,0.8064,,

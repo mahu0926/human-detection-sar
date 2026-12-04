@@ -222,7 +222,9 @@ def load_font(size: int) -> ImageFont.ImageFont:
         "/System/Library/Fonts/Supplemental/Arial.ttf",
         "/System/Library/Fonts/Helvetica.ttc",
         "/Library/Fonts/Arial.ttf",
+        str(Path.home() / ".config/Ultralytics/Arial.ttf"),  # downloaded by YOLOv5/Ultralytics on Linux
         "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
+        "/usr/share/fonts/dejavu-sans-fonts/DejaVuSans.ttf",  # Amazon Linux / Fedora
     ]
     for candidate in candidates:
         if Path(candidate).is_file():
