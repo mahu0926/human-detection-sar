@@ -12,6 +12,18 @@ A small gate looks at each drone image, decides its terrain (maritime, urban or 
 | Gate A (default) | MobileNetV3-Large, 3 classes | `weights/gate_best.pt` |
 | Gate B (opt-in) | frozen CLIP ViT-B/32 + linear probe + zero-shot prompts | `weights/semantic_gate.pt` (CLIP weights download on first use) |
 
+## How the gate evolved
+
+The gate went through two versions. The router and the three experts stayed the same for both.
+
+**Version 1 · MobileNetV3 CNN gate (Gate A).** A small CNN fine-tuned on our three datasets, labelled by which dataset each image came from. It routes **99.86%** of the 1,388 test images correctly (1,386) and gives mean mAP@50 of 0.866. We planned to explore more because each terrain in our data is one dataset, meaning one camera, flying height and viewing angle. A CNN can score well by recognising the dataset instead of the terrain, and our test split cannot reveal that. It showed up on photos from outside our datasets. A forest photo was sent to the urban expert, likely because NTIC has angled rooftop scenes with trees. On 90 openly licensed outside photos the gate got only **52 of 90** right.
+
+![Version 1: MobileNetV3 CNN gate](docs/report/figures/moe_architecture.png)
+
+**Version 2 · CLIP semantic gate (Gate B), the gate we are using.** A frozen CLIP model describes what is in the image. A small trained classifier and a set of text sentences each vote on the terrain, and the votes are blended. We chose it because it routes our test images just as well (**99.93%**, same 0.866 mAP@50) while getting **89 of 90** outside photos right. It also says when it is unsure, so top-2 mode can run two experts without leaving the mixture of experts. The cost is a 605 MB CLIP download and a little more compute. Details, results and caveats are in [Semantic gate (opt-in)](#semantic-gate-opt-in). In the code, Gate A is still the default, so add `--gate semantic` to use Gate B.
+
+![Version 2: CLIP semantic gate](docs/moe_architecture_semantic_gate.png)
+
 ## Results
 
 End-to-end person detection on the team's shared test sets (`test_images/`), the same images used for the Baseline and Multi-domain models.
