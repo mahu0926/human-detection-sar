@@ -25,11 +25,10 @@ class ConfigTests(unittest.TestCase):
         c = load_config()
         by_id = {m.id: m for m in c.models}
         self.assertEqual([m.id for m in c.models if m.group == "ablation"],
-                         ["baseline_sahi", "md_downsampled_sahi", "md_weighted_sahi", "moe_sahi", "tiletrained_sahi"])
+                         ["baseline_sahi", "md_downsampled_sahi", "md_weighted_sahi", "moe_sahi"])
         self.assertEqual({m.id: m.base for m in c.models if m.type == "sahi"},
                          {"baseline_sahi": "baseline", "md_downsampled_sahi": "md_downsampled",
-                          "md_weighted_sahi": "md_weighted", "moe_sahi": "moe", "tiletrained_sahi": None})
-        self.assertIsNotNone(by_id["tiletrained_sahi"].checkpoint)
+                          "md_weighted_sahi": "md_weighted", "moe_sahi": "moe"})
         for m in c.models:
             if m.type == "sahi" and m.base:
                 self.assertIsNone(m.checkpoint)                      # reuses the base model's detector
@@ -56,11 +55,18 @@ class ConfigTests(unittest.TestCase):
         self.assertEqual({t: p.name for t, p in c.experts.items()},
                          {"maritime": "expert_maritime.pt", "urban": "expert_urban.pt", "vegetation": "expert_vegetation.pt"})
 
-    def test_the_vegetation_tile_file_serves_both_the_tile_trained_panel_and_the_moe_expert(self):
+    def test_every_sahi_panel_is_paired_and_the_redundant_tile_trained_panel_is_gone(self):
         from server.config import load_config
         c = load_config()
-        by_id = {m.id: m for m in c.models}
-        self.assertEqual(by_id["tiletrained_sahi"].checkpoint, c.experts_tile["vegetation"])
+        self.assertNotIn("tiletrained_sahi", {m.id for m in c.models})      # same weights as MoE + SAHI's vegetation expert
+        self.assertTrue(all(m.base for m in c.models if m.type == "sahi"))
+        self.assertEqual(c.experts_tile["vegetation"].name, "expert_vegetation_tile.pt")
+
+    def test_the_reports_tile_trained_numbers_survive_in_the_footnote(self):
+        from server.config import load_config
+        note = load_config().ablation_note
+        for text in ("0.810", "0.435", "0.455", "0.574", "0.622", "0.294"):
+            self.assertIn(text, note)
 
     def test_bad_expert_set_is_rejected(self):
         from server.config import load_config
@@ -104,11 +110,11 @@ class RegistryTests(unittest.TestCase):
         os.environ.pop("CKP_DIR", None); os.environ.pop("LABELS_DIRS", None)
         cls.tmp.cleanup()
 
-    def test_main_group_has_no_sahi_panels_and_ablation_has_five(self):
+    def test_main_group_has_no_sahi_panels_and_ablation_has_four(self):
         main = self.reg.run(self.prep, group="main")["results"]
         abl = self.reg.run(self.prep, group="ablation")["results"]
         self.assertEqual([r["id"] for r in main], ["baseline", "md_downsampled", "md_weighted", "moe"])
-        self.assertEqual([r["id"] for r in abl], ["baseline_sahi", "md_downsampled_sahi", "md_weighted_sahi", "moe_sahi", "tiletrained_sahi"])
+        self.assertEqual([r["id"] for r in abl], ["baseline_sahi", "md_downsampled_sahi", "md_weighted_sahi", "moe_sahi"])
         for r in abl:
             self.assertEqual(r["sahi"]["n_tiles"], 12)                # 2000x1500 -> 4 columns x 3 rows
 

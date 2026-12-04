@@ -9,7 +9,7 @@ Put the trained checkpoints in this folder. File names are set in ../models.yaml
   expert_maritime_tile.pt      OPTIONAL - tile-trained experts, only for the SAHI ablation ("Mixture of Experts + SAHI"):
   expert_urban_tile.pt           the gate routes as usual, then that terrain's tile-trained expert runs on the tiles.
   expert_vegetation_tile.pt      expert_vegetation_tile.pt is the team repo's yolov5s_visdrone_heridal_tiles.pt (rename it);
-                                 it is also the "Tile-trained + SAHI" panel (report section 5).
+                                 it is the report's tile-trained baseline (section 5).
                                  The "Baseline + SAHI" / multi-domain + SAHI panels reuse their partner's weights.
   gate.pt                      MobileNetV3-Large terrain gate (3 classes: maritime, urban, vegetation)
 

@@ -41,8 +41,10 @@ sahi:
 # Shown under the comparison table whenever the SAHI ablation panels are on.
 ablation_note: >-
   SAHI numbers are from report section 5: measured on Heridal only, scored with SAHI's COCO-style
-  evaluator (not val.py), and the tile-trained model had 20 additional epochs of training.
-  Mean average recall rose from 0.455 (baseline + SAHI) to 0.574 (tile-trained + SAHI).
+  evaluator (not val.py).  Baseline + SAHI: mAP@50 0.622, mAP@50:95 0.294.  The tile-trained baseline +
+  SAHI: 0.810 / 0.435 (20 additional epochs of training; mean average recall 0.455 -> 0.574).  That
+  tile-trained model is the vegetation expert of Mixture of Experts + SAHI, so on a vegetation image
+  (or with Routing set to Vegetation) the MoE + SAHI panel runs exactly it.
 
 # What to do when a checkpoint file is missing:
 #   true  -> that model returns clearly-labelled SYNTHETIC boxes (UI preview)
@@ -71,7 +73,7 @@ experts:
 
 # --- Tile-trained experts (used only by "Mixture of Experts + SAHI", never by the plain MoE panel) -----
 # Same gate, same routing; each expert was fine-tuned on 640 px full-resolution tiles so that SAHI's tiles
-# look like its training data.  The vegetation file is the same model as "Tile-trained + SAHI" below.
+# look like its training data.  The vegetation file is the report's tile-trained baseline (section 5).
 experts_tile:
   maritime:   ckp/expert_maritime_tile.pt
   urban:      ckp/expert_urban_tile.pt
@@ -123,8 +125,9 @@ models:
 
   # --- SAHI ablation: shown only when "SAHI ablation" is switched on in the page.  Each SAHI panel sits next
   # to the model it wraps (`base`): the same detector, run on every tile of the full-resolution image.
-  # Report section 5 evaluated only "Baseline + SAHI" and "Tile-trained + SAHI" (on Heridal); SAHI on the
-  # other models is an exploratory extension and has no reported numbers.
+  # Report section 5 evaluated only "Baseline + SAHI" and a tile-trained baseline + SAHI (on Heridal; the latter is
+  # the vegetation expert of "Mixture of Experts + SAHI"); SAHI on the other models is an exploratory extension
+  # and has no reported numbers.
   - id: baseline_sahi
     type: sahi
     group: ablation
@@ -156,13 +159,3 @@ models:
     expert_set: tile                         # use the tile-trained experts (experts_tile above)
     name: "Mixture of Experts + SAHI"
     subtitle: "Gate picks the terrain on the whole image; that terrain's tile-trained expert runs on tiles (not in the report)"
-
-  - id: tiletrained_sahi
-    type: sahi
-    group: ablation
-    name: "Tile-trained + SAHI"
-    subtitle: "Baseline fine-tuned 20 epochs on full-resolution tiles, then SAHI"
-    checkpoint: ckp/expert_vegetation_tile.pt   # the team repo's yolov5s_visdrone_heridal_tiles.pt, renamed; also MoE + SAHI's vegetation expert
-    benchmark:
-      map50:   {vegetation: 0.810}
-      map5095: {vegetation: 0.435}

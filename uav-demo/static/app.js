@@ -275,7 +275,7 @@ function setAblationVisible(on) {
     const s = state.status.sahi;
     d.textContent = `SAHI: each model's detector is also run on every ${s.slice_size}×${s.slice_size} tile of the full-resolution image ` +
       `(${Math.round(s.overlap * 100)}% overlap)${s.standard_pred ? " plus one whole-image pass" : ""}, shown next to the same model without SAHI. ` +
-      "The report evaluated this only for the baseline and the tile-trained model, on Heridal (large frames where people are a few pixels wide after the usual downscale to 640 px); " +
+      "The report evaluated this only for the baseline and a tile-trained baseline (MoE + SAHI's vegetation expert), on Heridal (large frames where people are a few pixels wide after the usual downscale to 640 px); " +
       "the other SAHI panels are exploratory.";
   }
 }
@@ -783,9 +783,9 @@ function buildCompare() {
   const manualRoute = vis.find((r) => r.moe && r.moe.manual);
   if (manualRoute) notes.push(`Mixture of Experts${ablOn ? " (and + SAHI)" : ""} was routed manually to the ${manualRoute.moe.manual} expert: the gate was skipped, so those columns show that expert whatever the image is.`);
   if (ablOn && vis.some((r) => r.moe && r.moe.expert_set === "tile"))
-    notes.push("Mixture of Experts + SAHI uses the three tile-trained experts, so it differs from the MoE panel in training as well as in inference: a gain or loss cannot be credited to SAHI alone. (The same holds for Tile-trained + SAHI against Baseline + SAHI; that pair is how the report separates the two.)");
+    notes.push("Mixture of Experts + SAHI uses the three tile-trained experts, so it differs from the MoE panel in training as well as in inference: a gain or loss cannot be credited to SAHI alone. (On a vegetation image it runs exactly the report's tile-trained baseline: compare it with Baseline + SAHI to see the effect of the training.)");
   if (ablOn && vis.some((r) => r.sahi && !Object.keys(bench(r.id)).length))
-    notes.push("SAHI columns without reported numbers (multi-domain models, MoE) are new exploratory runs: the report evaluated SAHI only for the baseline and the tile-trained model, on Heridal.");
+    notes.push("SAHI columns without reported numbers (multi-domain models, MoE) are new exploratory runs: the report evaluated SAHI only for the baseline and a tile-trained baseline, on Heridal.");
   if (vis.some((r) => r.synthetic)) notes.push("SYNTHETIC columns use generated boxes (checkpoint missing): their per-image numbers are not model results.");
   return { models, groups, grouped, sections, notes };
 }
