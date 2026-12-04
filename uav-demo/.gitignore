@@ -4,10 +4,8 @@ __pycache__/
 .DS_Store
 *.bak
 third_party/yolov5/
-ckp/*.pt
 ckp_dummy/
 dist/
-# test images and their labels are dataset files: keep them out of git (only the folder's README is tracked)
 demo_images/*
 !demo_images/README.md
 !demo_images/.gitkeep
