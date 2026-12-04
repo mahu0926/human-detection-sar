@@ -1,7 +1,8 @@
 """Experts, routing and box merging for the terrain-gated MoE.
 
-``MoEPipeline`` = gate (MobileNetV3) -> router -> YOLOv5 expert(s) -> merge.
-The gate sees a downscaled 224px crop; experts always see the original image.
+``MoEPipeline`` = gate -> router -> YOLOv5 expert(s) -> merge. The gate is the MobileNetV3
+gate by default, or the opt-in semantic gate (CLIP) with ``gate="semantic"``.
+The gate sees a downscaled crop; experts always see the original image.
 """
 
 from __future__ import annotations
@@ -41,6 +42,15 @@ def choose_experts(probs: np.ndarray, mode: str, threshold: float) -> list[int]:
     order = np.argsort(-probs)
     chosen = [int(order[0])]
     if mode == "top2" and float(probs[order[0]]) < threshold:
+        chosen.append(int(order[1]))
+    return chosen
+
+
+def choose_experts_flagged(probs: np.ndarray, mode: str, unsure: bool) -> list[int]:
+    """Same as ``choose_experts`` but the gate says when it is unsure (semantic gate)."""
+    order = np.argsort(-probs)
+    chosen = [int(order[0])]
+    if mode == "top2" and unsure:
         chosen.append(int(order[1]))
     return chosen
 
@@ -262,8 +272,42 @@ def draw_result(image: Image.Image, result: dict, names: list[str]) -> Image.Ima
     return canvas
 
 
+def load_semantic_gate(config: dict, device: torch.device):
+    """Opt-in semantic gate (frozen CLIP + linear probe + zero-shot prompts)."""
+    weights = Path(config["gate"].get("semantic_weights", "weights/semantic_gate.pt"))
+    if not weights.is_absolute():
+        weights = project_root() / weights
+    if not weights.is_file():
+        raise FileNotFoundError(
+            f"Semantic gate weights not found at {weights}. Train them with `python train_semantic_gate.py`."
+        )
+    try:
+        from moe.semantic_gate import SemanticGate
+    except ImportError as exc:
+        raise ImportError("The semantic gate needs open_clip: `python -m pip install open_clip_torch`.") from exc
+    gate = SemanticGate(weights, device)
+    if list(gate.state.class_names) != list(config["class_names"]):
+        raise ValueError(f"Semantic gate classes {gate.state.class_names} do not match config {config['class_names']}")
+    return gate
+
+
 class MoEPipeline:
-    def __init__(self, config: dict, device: torch.device, tta: bool = False):
+    def __init__(self, config: dict, device: torch.device, tta: bool = False, gate: str = "old"):
+        if gate not in ("old", "semantic"):
+            raise ValueError(f"gate must be 'old' or 'semantic', got {gate!r}")
+        self.gate_kind = gate
+        self.names = list(config["class_names"])
+        self.device = device
+        self.tta = tta
+        self.threshold = float(config["gate"]["confidence_threshold"])
+        self.merge_method = config["experts"].get("merge", "nms")
+        self.merge_iou = float(config["experts"].get("merge_iou", 0.5))
+        if gate == "semantic":
+            if tta:
+                warn("--tta only applies to the old gate and is ignored for the semantic gate.")
+            self.semantic = load_semantic_gate(config, device)
+            self.experts = ExpertBank(config, device)
+            return
         gate_path = Path(config["gate"]["weights"])
         if not gate_path.is_absolute():
             gate_path = project_root() / gate_path
@@ -273,7 +317,6 @@ class MoEPipeline:
                 "Train it with `python train_gate.py`. Expert weights may be missing; "
                 "the gate checkpoint may not."
             )
-        self.names = list(config["class_names"])
         self.model, checkpoint = load_gate(str(gate_path), device)
         saved = list(checkpoint.get("class_names", self.names))
         if saved != self.names:
@@ -285,29 +328,36 @@ class MoEPipeline:
                 f"trained at {saved_size}. Using the checkpoint size."
             )
         self.input_size = saved_size
-        self.tta = tta
         self.transform = (
             build_tta_transform(self.input_size) if tta else build_transforms(self.input_size, train=False)
         )
-        self.device = device
-        self.threshold = float(config["gate"]["confidence_threshold"])
-        self.merge_method = config["experts"].get("merge", "nms")
-        self.merge_iou = float(config["experts"].get("merge_iou", 0.5))
         self.experts = ExpertBank(config, device)
 
     @torch.no_grad()
     def gate_probs(self, image: Image.Image) -> np.ndarray:
+        return self.gate_result(image)["probs"]
+
+    @torch.no_grad()
+    def gate_result(self, image: Image.Image) -> dict:
+        """Probabilities, plus an ``unsure`` flag for the semantic gate (None for the old gate)."""
+        if self.gate_kind == "semantic":
+            out = self.semantic.predict(image)
+            return {"probs": np.asarray(out["probs"], dtype=np.float64), "unsure": bool(out["abstain"])}
         tensor = self.transform(prepare_gate_image(image))
         tensor = tensor.to(self.device) if self.tta else tensor.unsqueeze(0).to(self.device)
         probs = torch.softmax(self.model(tensor), dim=1).mean(0)
-        return probs.detach().cpu().numpy()
+        return {"probs": probs.detach().cpu().numpy(), "unsure": None}
 
     def run_image(self, path: Path, mode: str) -> dict:
         with Image.open(path) as handle:
             original = handle.convert("RGB")
         # The gate gets a downscaled copy; `original` stays full resolution for the expert.
-        probs = self.gate_probs(original)
-        chosen = choose_experts(probs, mode, self.threshold)
+        gate = self.gate_result(original)
+        probs = gate["probs"]
+        if gate["unsure"] is None:
+            chosen = choose_experts(probs, mode, self.threshold)
+        else:
+            chosen = choose_experts_flagged(probs, mode, gate["unsure"])
         detections = []
         weights_used = []
         for class_id in chosen:
@@ -321,6 +371,8 @@ class MoEPipeline:
         return {
             "path": str(path),
             "gate_probs": [float(value) for value in probs],
+            "gate": self.gate_kind,
+            "unsure": gate["unsure"],
             "expert_ids": chosen,
             "expert": expert_label,
             "detections": detections,

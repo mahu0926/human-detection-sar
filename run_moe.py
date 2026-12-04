@@ -20,6 +20,8 @@ def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="MoE human-detection routing")
     parser.add_argument("--source", required=True, help="Image file or folder")
     parser.add_argument("--mode", choices=("top1", "top2"), default="top1")
+    parser.add_argument("--gate", choices=("old", "semantic"), default="old",
+                        help="terrain gate: the MobileNetV3 gate (default) or the CLIP semantic gate")
     parser.add_argument("--save", action="store_true", help="Write annotated images and a CSV log")
     parser.add_argument("--config", default="config.yaml")
     parser.add_argument("--output", default=None)
@@ -75,8 +77,9 @@ def main() -> None:
 
     print(f"Device: {device}")
     print(f"Mode: {args.mode}")
+    print(f"Gate: {args.gate}")
     print(f"Images: {len(images)}")
-    pipeline = MoEPipeline(config, device, tta=args.tta)
+    pipeline = MoEPipeline(config, device, tta=args.tta, gate=args.gate)
     names = pipeline.names
 
     rows = []
@@ -87,6 +90,7 @@ def main() -> None:
             f"{image_path.name}  expert={result['expert']}  "
             f"probs=[{', '.join(f'{name}:{prob:.3f}' for name, prob in zip(names, probs))}]  "
             f"detections={result['num_detections']}"
+            + ("  (gate unsure)" if result.get("unsure") else "")
         )
         print(summary)
         rows.append(result)

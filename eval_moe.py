@@ -42,7 +42,7 @@ from tqdm import tqdm
 
 from moe.cache import prepare_gate_image
 from moe.data import IMAGE_EXTENSIONS, build_index, find_label, project_root
-from moe.experts import ExpertBank, load_font
+from moe.experts import ExpertBank, load_font, load_semantic_gate
 from moe.gate_data import build_transforms, build_tta_transform
 from moe.gate_model import load_gate
 from moe.utils import load_config, pick_device, set_seed
@@ -70,7 +70,10 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--split", default="test", choices=("test", "val"))
     parser.add_argument("--device", default=None, help="mps, cuda or cpu")
     parser.add_argument("--imgsz", type=int, default=None, help="expert inference size (default: config)")
-    parser.add_argument("--tta", action="store_true", help="5-crop gate averaging")
+    parser.add_argument("--tta", action="store_true", help="5-crop gate averaging (old gate only)")
+    parser.add_argument("--gate", choices=("old", "semantic"), default="old",
+                        help="terrain gate: the MobileNetV3 gate (default) or the CLIP semantic gate; "
+                             "the semantic gate runs top-2 when it is unsure instead of using --threshold")
     parser.add_argument("--threshold", type=float, default=None, help="top-2 threshold (default: config)")
     parser.add_argument("--limit", type=int, default=0, help="images per terrain (0 = all)")
     parser.add_argument("--vis", type=int, default=12, help="annotated images per terrain in the report")
@@ -149,16 +152,20 @@ def _sync(device: torch.device) -> None:
         torch.cuda.synchronize()
 
 
-def run_inference(config: dict, tests: dict[str, list[Path]], device: torch.device, imgsz: int, tta: bool) -> dict:
+def run_inference(config: dict, tests: dict[str, list[Path]], device: torch.device, imgsz: int, tta: bool,
+                  gate_kind: str = "old") -> dict:
     names = list(config["class_names"])
     ev = config.get("eval") or {}
     person = int(ev.get("person_class", 0))
 
-    gate_path = Path(config["gate"]["weights"])
-    gate_path = gate_path if gate_path.is_absolute() else project_root() / gate_path
-    gate, meta = load_gate(str(gate_path), device)
-    size = int(meta.get("input_size", config["input_size"]))
-    transform = build_tta_transform(size) if tta else build_transforms(size, train=False)
+    if gate_kind == "semantic":
+        semantic = load_semantic_gate(config, device)
+    else:
+        gate_path = Path(config["gate"]["weights"])
+        gate_path = gate_path if gate_path.is_absolute() else project_root() / gate_path
+        gate, meta = load_gate(str(gate_path), device)
+        size = int(meta.get("input_size", config["input_size"]))
+        transform = build_tta_transform(size) if tta else build_transforms(size, train=False)
 
     bank = ExpertBank(config, device)
     models: dict[str, object] = {}
@@ -191,9 +198,15 @@ def run_inference(config: dict, tests: dict[str, list[Path]], device: torch.devi
                 gt, has_label = load_gt(path, width, height, person)
 
                 start = time.perf_counter()
-                x = transform(prepare_gate_image(image))
-                x = x.to(device) if tta else x.unsqueeze(0).to(device)
-                probs = torch.softmax(gate(x), dim=1).mean(0).cpu().numpy()
+                if gate_kind == "semantic":
+                    out = semantic.predict(image)
+                    probs = np.asarray(out["probs"], dtype=np.float64)
+                    unsure = bool(out["abstain"])
+                else:
+                    x = transform(prepare_gate_image(image))
+                    x = x.to(device) if tta else x.unsqueeze(0).to(device)
+                    probs = torch.softmax(gate(x), dim=1).mean(0).cpu().numpy()
+                    unsure = None
                 _sync(device)
                 timings["gate"].append((time.perf_counter() - start) * 1000)
 
@@ -213,11 +226,13 @@ def run_inference(config: dict, tests: dict[str, list[Path]], device: torch.devi
                         "gt": gt,
                         "has_label": has_label,
                         "probs": probs,
+                        "unsure": unsure,
                         "preds": preds,
                     }
                 )
                 bar.update(1)
     return {
+        "gate": gate_kind,
         "records": records,
         "timings": timings,
         "names": names,
@@ -232,10 +247,16 @@ def run_inference(config: dict, tests: dict[str, list[Path]], device: torch.devi
 
 # ----------------------------------------------------------- routing
 
-def route(probs: np.ndarray, mode: str, threshold: float) -> list[int]:
-    order = np.argsort(-probs)
+def is_unsure(rec: dict, threshold: float) -> bool:
+    """Old gate: unsure when max probability < threshold. Semantic gate: its own flag."""
+    flag = rec.get("unsure")
+    return bool(rec["probs"].max() < threshold) if flag is None else bool(flag)
+
+
+def route(rec: dict, mode: str, threshold: float) -> list[int]:
+    order = np.argsort(-rec["probs"])
     chosen = [int(order[0])]
-    if mode == "top2" and float(probs[order[0]]) < threshold:
+    if mode == "top2" and is_unsure(rec, threshold):
         chosen.append(int(order[1]))
     return chosen
 
@@ -262,7 +283,7 @@ def build_methods(names: list[str], model_keys: list[str], threshold: float, mer
             methods[key[5:]] = (key, lambda rec, k=key: (rec["preds"][k], []))
     for mode, label in (("top1", "MoE top-1"), ("top2", "MoE top-2")):
         def moe(rec, mode=mode):
-            chosen = route(rec["probs"], mode, threshold)
+            chosen = route(rec, mode, threshold)
             return combine([rec["preds"][names[c]] for c in chosen], merge_iou, max_det), chosen
         methods[label] = (label, moe)
     methods["All 3 experts + NMS"] = (
@@ -667,7 +688,7 @@ ul.notes li{{margin:4px 0}} code{{background:var(--soft);padding:1px 5px;border-
 @media (max-width:760px){{.two{{grid-template-columns:1fr}} .panel{{grid-template-columns:1fr}}}}
 </style></head><body><main>
 <h1>Terrain-gated MoE · evaluation report</h1>
-<p class="sub">{cache['created']} · test set: {html.escape(test_source)} · expert input {cache['imgsz']}px · gate TTA {'on' if cache['tta'] else 'off'} · top-2 threshold {threshold} · device {cache['device']}</p>
+<p class="sub">{cache['created']} · test set: {html.escape(test_source)} · expert input {cache['imgsz']}px · gate {cache.get('gate', 'old')} · gate TTA {'on' if cache['tta'] else 'off'} · top-2 threshold {threshold} · device {cache['device']}</p>
 <div class="cards">{cards_html}</div>
 
 <h2>Results table</h2>
@@ -741,9 +762,9 @@ def main() -> None:
             raise RuntimeError("No test images found.")
         device = pick_device(args.device)
         imgsz = int(args.imgsz or config["experts"]["image_size"])
-        print(f"Device: {device}   expert imgsz: {imgsz}   gate TTA: {args.tta}")
+        print(f"Device: {device}   expert imgsz: {imgsz}   gate: {args.gate}   gate TTA: {args.tta}")
         print("Test images: " + ", ".join(f"{t} {len(f)}" for t, f in tests.items()) + f"   ({test_source})")
-        cache = run_inference(config, tests, device, imgsz, args.tta)
+        cache = run_inference(config, tests, device, imgsz, args.tta, args.gate)
         cache_file.write_bytes(pickle.dumps(cache))
 
     records = cache["records"]
@@ -768,13 +789,13 @@ def main() -> None:
         per_terrain[terrain] = {
             "n": len(recs),
             "acc": float(np.mean([k == t_index for k in top])),
-            "top2_rate": float(np.mean([r["probs"].max() < threshold for r in recs])),
+            "top2_rate": float(np.mean([is_unsure(r, threshold) for r in recs])),
             "mean_conf": float(np.mean([r["probs"].max() for r in recs])),
         }
     routing = {
         "confusion": confusion.tolist(),
         "accuracy": float(np.trace(confusion) / max(1, confusion.sum())),
-        "top2_rate_all": float(np.mean([r["probs"].max() < threshold for r in records])),
+        "top2_rate_all": float(np.mean([is_unsure(r, threshold) for r in records])),
         "per_terrain": per_terrain,
     }
 
