@@ -139,7 +139,18 @@ python -m baselines.sahi.eval_sahi              # baseline + SAHI
 python -m baselines.sahi.make_tiles             # optional: build the 640 px tile dataset
 ```
 
-`python -m baselines.sahi.demo_sahi` compares both modes on one image, using stock `yolov5s.pt` (set `sahi.demo.weights`). Paths and settings are in the `sahi` block of `config.yaml`.
+`python -m baselines.sahi.demo_sahi` compares both modes on one image, using stock `yolov5s.pt` (set `sahi.demo.weights`). Paths and settings are in the `sahi` block of `config.yaml`. For NITC, use `--test-list baselines/sahi/splits/nitc_test.txt` (the 182 team-split test images, 1,367 persons).
+
+To run the MoE with SAHI experts on the shared test sets (team-split gate `weights/gate_teamsplit.pt`, top-1). `eval_moe_sahi.py` routes each image to one expert and takes every expert's weights and mode (`plain` or `sahi`, set in `experts.mode`) from the config. SAHI experts use the `sahi.eval` settings of `eval_sahi` (640 px slices, 20% overlap). Scoring is `eval_moe.py`'s val.py-style, plus TP / FP / FN at score ≥ 0.25 and IoU ≥ 0.5. It expects `../sds_team`, `../nitc_team` and `../heridal/Heridal_random` next to this folder (`tools/build_sds_team.py`, `tools/build_nitc_team.py`), and writes `results.md` and `summary.json`.
+
+```bash
+# C (main): all three experts are tile models + SAHI
+python eval_moe_sahi.py --config configs/moe_tiles_sahi.yaml --output runs/moe_tiles_sahi_eval_teamsplit
+# A (comparison): vegetation tile model + SAHI, maritime and urban experts plain
+python eval_moe_sahi.py --config configs/moe_mixed_sahi.yaml --output runs/moe_mixed_sahi_eval_teamsplit
+```
+
+The tile models were trained on `tools/make_team_tiles.py` output (the `heridal_tiles` recipe applied to the train/val splits of `sds_team` and `nitc_team`; test images are never tiled).
 
 `eval_moe.py` also writes `results_table.md` and `results_table.tex`: per-test-set Precision / Recall / mAP@50 / mAP@50:95 plus a mean-over-domains row, in the same layout as the team table. To add the team's Baseline and Multi-domain models as rows, list their weights in `config.yaml`:
 

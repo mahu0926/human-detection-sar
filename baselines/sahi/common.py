@@ -89,6 +89,17 @@ def test_images(config: dict, test_list: str | None = None) -> list[Path]:
 
 
 def label_path_for(img_path: Path) -> Path:
+    """Swap the last ``images`` folder of the path as given (symlinks not followed) for ``labels``.
+
+    Works for both layouts: ``<split>/images/<name>`` (Heridal, sds) and
+    ``images/<split>/<name>`` (sds_team, nitc_team).
+    """
+    img_path = Path(img_path)
+    parts = list(img_path.parts[:-1])
+    for i in range(len(parts) - 1, -1, -1):
+        if parts[i] == "images":
+            parts[i] = "labels"
+            return Path(*parts) / (img_path.stem + ".txt")
     return img_path.parent.parent / "labels" / (img_path.stem + ".txt")
 
 

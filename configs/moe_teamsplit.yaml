@@ -1,5 +1,5 @@
 # MoE on the team split. Copy of config.yaml with the gate, expert weights, test sets and output paths
-# changed, the team-split datasets block of configs/gate_teamsplit.yaml, and a vegetation_sahi block.
+# changed, and the team-split datasets block of configs/gate_teamsplit.yaml.
 # Routing is top-1 (eval_moe.py "MoE top-1"; eval_moe_sahi.py always routes top-1).
 # Terrain-gated MoE config. All paths are relative to this folder.
 # Class order is fixed everywhere: 0 maritime, 1 urban, 2 vegetation.
@@ -37,11 +37,9 @@ experts:
     maritime: weights/maritime_teamsplit.pt               # Expert 1, retrained on sds_team (no slicing)
     urban: weights/nitc_expert_export/weights/best.pt     # Expert 2, Adi (NTIC), unchanged (no slicing)
     vegetation: weights/heridal_random_best.pt            # Expert 3 (Heridal), "MoE" variant (no slicing)
-  # "MoE + SAHI" variant (eval_moe_sahi.py --vegetation sahi): the vegetation expert is replaced by the
-  # tile model run through SAHI with the sahi.eval settings of eval_sahi.py (conf, image_size, slice,
-  # overlap, SAHI default postprocess, which SAHI switches to NMS/IOU 0.5 at conf 0.001). Only the weights differ.
-  vegetation_sahi:
-    weights: weights/yolov5s_visdrone_heridal_tiles.pt
+  # This is the plain "MoE" (no experts.mode block = every expert plain). The SAHI variants are
+  # configs/moe_mixed_sahi.yaml (A: vegetation tile model + SAHI) and configs/moe_tiles_sahi.yaml
+  # (C: all tile models + SAHI), run with eval_moe_sahi.py.
   # Optional comparison models (any YOLOv5 .pt), shown as extra rows in the results.
   baselines: {}
   # baselines:

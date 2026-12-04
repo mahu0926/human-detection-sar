@@ -1,0 +1,17 @@
+\begin{tabular}{llcccc}
+\toprule
+Test set & Model & Precision & Recall & mAP@50 & mAP@50:95 \\
+\midrule
+Heridal (vegetation) & All 3 experts + NMS & 0.782 & 0.670 & 0.712 & 0.329 \\
+159 img, 288 persons & MoE (ours) & \textbf{0.803} & \textbf{0.781} & \textbf{0.801} & \textbf{0.369} \\
+\midrule
+SeaDronesSee (maritime) & All 3 experts + NMS & 0.686 & 0.792 & 0.687 & 0.330 \\
+1,047 img, 4,372 persons & MoE (ours) & \textbf{0.882} & \textbf{0.864} & \textbf{0.872} & \textbf{0.445} \\
+\midrule
+NTIC (urban) & All 3 experts + NMS & 0.969 & 0.956 & 0.983 & 0.777 \\
+182 img, 1,367 persons & MoE (ours) & \textbf{0.980} & \textbf{0.987} & \textbf{0.992} & \textbf{0.800} \\
+\midrule
+Mean over domains & All 3 experts + NMS & & & 0.794 & 0.479 \\
+ & MoE (ours) & & & \textbf{0.888} & \textbf{0.538} \\
+\bottomrule
+\end{tabular}
