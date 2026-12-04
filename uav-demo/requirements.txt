@@ -7,3 +7,7 @@ python-multipart>=0.0.9
 pillow>=10.0
 numpy>=1.23.5
 pyyaml>=6.0
+
+# Gate B (CLIP semantic gate) - only needed for real inference with ckp/semantic_gate.pt; setup.sh installs it
+# along with torch.  Not needed for the UI-only preview (--lite):
+#   open_clip_torch>=2.24

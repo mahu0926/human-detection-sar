@@ -22,6 +22,14 @@ class Prepared:
     _arr: np.ndarray | None = field(default=None, repr=False)
     _lb: dict = field(default_factory=dict, repr=False)
     _scene: dict | None = field(default=None, repr=False)
+    _gate_img: Image.Image | None = field(default=None, repr=False)
+
+    @property
+    def gate_image(self) -> Image.Image:
+        """The small copy Gate B (CLIP) looks at (see `prepare_gate_image`), made once per upload."""
+        if self._gate_img is None:
+            self._gate_img = prepare_gate_image(self.img)
+        return self._gate_img
 
     @property
     def width(self) -> int:
@@ -63,6 +71,26 @@ def letterbox_array(arr: np.ndarray, size: int, stride: int = 32):
     top, bottom = dh // 2, dh - dh // 2
     im = cv2.copyMakeBorder(im, top, bottom, left, right, cv2.BORDER_CONSTANT, value=(114, 114, 114))
     return np.ascontiguousarray(im), r, (left, top)
+
+
+# ---------------------------------------------------------------------------
+# What the terrain gates see.  The team repo (moe/cache.py `prepare_gate_image`) trains and routes on a
+# 320 px-short-side Lanczos copy that went through one JPEG round trip (quality 95), so the demo does the
+# same before Gate B's own transform (CLIP's 224 crop); Gate A is unchanged and sees the whole image.
+# ---------------------------------------------------------------------------
+GATE_SIDE = 320
+GATE_JPEG_QUALITY = 95
+
+
+def prepare_gate_image(image: Image.Image, side: int = GATE_SIDE, quality: int = GATE_JPEG_QUALITY) -> Image.Image:
+    w, h = image.size
+    scale = side / float(min(w, h))
+    size = (max(side, round(w * scale)), max(side, round(h * scale)))
+    small = image.convert("RGB").resize(size, Image.LANCZOS, reducing_gap=3.0)
+    buf = io.BytesIO()
+    small.save(buf, format="JPEG", quality=quality)
+    buf.seek(0)
+    return Image.open(buf).convert("RGB")
 
 
 def decode_image(data: bytes, name: str = "image") -> Prepared:

@@ -22,7 +22,7 @@ const state = {
   showTiles: false,       // draw the SAHI tile grid
   ablation: null,         // /api/detect response for the ablation group (current image)
   abortAb: null,
-  route: "auto",           // MoE routing: "auto" (the gate) or a terrain name (gate skipped); drives MoE and MoE + SAHI
+  route: "auto",           // MoE routing: "auto" (Gate A, default) | "gate_b" (CLIP gate) | a terrain name (gate skipped); drives MoE and MoE + SAHI
   routeSeq: 0,            // bumped on every change so late answers to an older choice are dropped
   moeSahiStale: false,    // MoE + SAHI was computed under an older routing choice and is hidden
   order: [],              // panel ids in display order (a model, then its SAHI panel, ...)
@@ -55,7 +55,27 @@ const failed = (r) => r.status === "error" || r.status === "absent";   // no det
 const TERRAIN_LABEL = { maritime: "Maritime (sea)", urban: "Urban", vegetation: "Vegetation" };
 const terrainLabel = (c) => TERRAIN_LABEL[c] || c[0].toUpperCase() + c.slice(1);
 const routeValue = () => (state.route === "auto" ? "" : state.route);
+const gateName = (k) => (k === "b" ? "Gate B" : "Gate A");
+const pct = (v, d = 0) => (v * 100).toFixed(d);
 const isRouteDependent = (m) => { const b = m.base && state.status.models.find((x) => x.id === m.base); return !!(b && b.type === "moe"); };
+/* Gate B (CLIP semantic gate) button: availability and tooltip come from the server's status */
+function gateBButton() {
+  const gb = state.status.gate_b || { status: "absent", message: "Gate B is not configured" };
+  const base = "Gate B: frozen CLIP features, a trained probe blended with zero-shot text prompts. When the two votes disagree or the blend is below τ it adds the runner-up expert (top-2).";
+  let tip = base, dis = false;
+  if (gb.status === "absent") { tip = "Gate B is unavailable: " + (gb.message || "checkpoint not found") + " (copy the team repo's weights/semantic_gate.pt to ckp/semantic_gate.pt)"; dis = true; }
+  else if (gb.status === "error") tip = "Gate B failed to load: " + gb.message;
+  else if (gb.status === "synthetic") tip = base + " — checkpoint not found: SYNTHETIC stand-in.";
+  if (gb.warning) tip += " ⚠ " + gb.warning;
+  return `title="${esc(tip)}"${dis ? " disabled" : ""}`;
+}
+/* How "Mixture of Experts + SAHI" runs each expert (models.yaml expert_mode): plain terrains vs SAHI terrains */
+function moeSahiModes() {
+  const m = state.status.models.find((x) => x.expert_set === "tile"), modes = (m && m.expert_mode) || {};
+  const classes = state.status.gate.classes;
+  const sahiT = classes.filter((c) => (modes[c] || "sahi") === "sahi");
+  return { sahiT, plainT: classes.filter((c) => !sahiT.includes(c)), tt: state.status.tile_trained || [] };
+}
 const f3 = (v) => v.toFixed(3);
 const fInt = (v) => String(v);
 const font = (w, px) => `${w} ${px}px system-ui, -apple-system, "Segoe UI", sans-serif`;
@@ -165,14 +185,16 @@ function buildPanel(m, accent) {
         <div class="route-ctl">
           <span class="route-label" title="One choice for both Mixture of Experts panels">Routing</span>
           <div class="seg route-seg" role="group" aria-label="MoE routing">
-            <button type="button" data-route="auto" class="on" aria-pressed="true" title="The terrain gate looks at the image and picks the expert">Gate (auto)</button>
+            <button type="button" data-route="auto" class="on" aria-pressed="true" title="Gate A (default): the MobileNetV3 terrain gate from the report looks at the image and picks the expert; top-2 when its top probability is below ${pct(state.status.gate.threshold)}%">Gate A</button>
+            <button type="button" data-route="gate_b" aria-pressed="false" ${gateBButton()}>Gate B</button>
             ${state.status.gate.classes.map((c) => `<button type="button" data-route="${esc(c)}" aria-pressed="false" title="Skip the gate and use the ${esc(c)} expert">${esc(terrainLabel(c))}</button>`).join("")}
           </div>
         </div>
         <div class="gate-bars">
           ${state.status.gate.classes.map((c) => `<div class="gbar" data-c="${esc(c)}"><span>${esc(c)}</span><span class="gtrack"><i></i></span><span class="gp">&ndash;</span></div>`).join("")}
         </div>
-        <p class="route">Terrain gate: <span class="route-text">&ndash;</span></p>
+        <p class="route"><span class="gate-name">Gate A · MobileNetV3 gate</span>: <span class="route-text">&ndash;</span></p>
+        <p class="route votes muted" hidden></p>
         <p class="timing"></p>
       </div>` : ""}
     <div style="height:10px"></div>`;
@@ -276,7 +298,9 @@ function setAblationVisible(on) {
     d.textContent = `SAHI: each model's detector is also run on every ${s.slice_size}×${s.slice_size} tile of the full-resolution image ` +
       `(${Math.round(s.overlap * 100)}% overlap)${s.standard_pred ? " plus one whole-image pass" : ""}, shown next to the same model without SAHI. ` +
       "The report evaluated this only for the baseline and a tile-trained baseline (MoE + SAHI's vegetation expert), on Heridal (large frames where people are a few pixels wide after the usual downscale to 640 px); " +
-      "the other SAHI panels are exploratory.";
+      "the other SAHI panels are exploratory." +
+      (() => { const { plainT, sahiT } = moeSahiModes(); return plainT.length && state.status.models.some((x) => x.expert_set === "tile")
+        ? ` In Mixture of Experts + SAHI only the ${sahiT.join(" / ") || "–"} expert runs on tiles; the ${plainT.join(" and ")} expert${plainT.length > 1 ? "s run" : " runs"} plain, as in the team's moe_mixed_sahi variant.` : ""; })();
   }
 }
 
@@ -489,6 +513,8 @@ function setRoute(v) {
   document.querySelectorAll(".route-seg button").forEach((b) => {
     const on = b.dataset.route === v; b.classList.toggle("on", on); b.setAttribute("aria-pressed", on);
   });
+  const gb = state.status.gate_b;
+  if (v === "gate_b" && gb && gb.warning) showToast(gb.warning);
   if (state.result) rerunMoe();
 }
 
@@ -603,12 +629,12 @@ function updateStats() {
     if (failed(r)) { p.count.innerHTML = "&ndash;"; p.ms.textContent = ""; p.gtStat.textContent = ""; continue; }
     const n = r.detections.filter((d) => d.score >= state.conf).length;
     p.count.textContent = `${n} ${n === 1 ? "person" : "persons"}`;
-    p.ms.textContent = r.ms == null ? "" : `${r.sahi ? r.sahi.n_tiles + " tiles · " : ""}${Math.round(r.ms)} ms${r.synthetic ? " (synthetic)" : ""}`;
+    p.ms.textContent = r.ms == null ? "" : `${r.sahi ? (r.sahi.n_tiles ? r.sahi.n_tiles + " tiles · " : "whole image · ") : ""}${Math.round(r.ms)} ms${r.synthetic ? " (synthetic)" : ""}`;
     const st = statsFor(r, state.conf);
     p.gtStat.textContent = st ? `TP ${st.tp} · FP ${st.fp}${st.near ? ` (${st.near} near a person)` : ""} · FN ${st.fn}` : "";
     p.delta.textContent = "";
     p.note.textContent = r.moe && isSahi(p.meta) && r.moe.experts            // which weights ran, and who chose them
-      ? `${r.moe.manual ? "Manual" : "Gate"} → ${r.moe.routed.join(" + ")} · ${r.moe.experts.map((e) => e.file || "?").join(", ")}` : "";
+      ? `${r.moe.manual ? "Manual" : gateName(r.moe.gate)} → ${r.moe.routed.join(" + ")} · ${r.moe.experts.map((e) => `${e.file || "?"} (${e.mode === "plain" ? "plain" : "SAHI"})`).join(", ")}` : "";
     if (isSahi(p.meta)) {                                           // what SAHI changed
       const ref = refFor(p.meta), rr = ref && allResults().find((x) => x.id === ref.id);
       if (rr && !failed(rr)) {
@@ -635,6 +661,7 @@ function resetMoe() {
   p.el.querySelectorAll(".gbar").forEach((b) => { b.classList.remove("routed"); $("i", b).style.width = "0"; $(".gp", b).innerHTML = "&ndash;"; });
   $(".gate-bars", p.el).classList.remove("bypassed");
   $(".route-text", p.el).innerHTML = "&ndash;";
+  $(".votes", p.el).hidden = true;
   $(".timing", p.el).textContent = "";
 }
 
@@ -643,6 +670,10 @@ function updateMoe(res) {
   if (!p) return;
   const g = res.gate, r = res.results.find((x) => x.id === p.id), manual = g.manual;
   const route = $(".route-text", p.el);
+  const kind = g.kind || "a", votes = $(".votes", p.el);
+  $(".gate-name", p.el).textContent = kind === "b" ? "Gate B · CLIP semantic gate" : "Gate A · MobileNetV3 gate";
+  $(".gate-bars", p.el).title = kind === "b" ? "Blend of the linear probe and the zero-shot prompts" : "Softmax of the MobileNetV3 gate";
+  votes.hidden = true;
   $(".gate-bars", p.el).classList.toggle("bypassed", !!manual);       // probabilities stay visible but greyed: they were not used
   if (g.probs) {
     g.classes.forEach((c, i) => {
@@ -659,12 +690,21 @@ function updateMoe(res) {
   } else if (!g.probs) {
     route.textContent = "unavailable";
     return;
-  } else if (g.top2) {
-    route.innerHTML = `uncertain (max ${(Math.max(...g.probs) * 100).toFixed(0)}% &lt; ${(g.threshold * 100).toFixed(0)}%) &rarr; <b>top-2: ${g.routed.map(esc).join(" + ")}</b>, boxes merged with NMS`;
-  } else if (g.uncertain) {
-    route.innerHTML = `uncertain, routed to <b>${esc(g.routed[0])} expert</b> (top-2 disabled)`;
+  } else if (g.top2 || g.uncertain) {
+    const top = Math.max(...g.probs);
+    const why = kind === "b"
+      ? [g.votes_disagree && "probe and zero-shot disagree", g.low_confidence && `blend ${pct(top)}% &lt; ${pct(g.threshold)}%`].filter(Boolean).join(" and ")
+      : `max ${pct(top)}% &lt; ${pct(g.threshold)}%`;
+    route.innerHTML = g.top2
+      ? `unsure (${why}) &rarr; <b>top-2: ${g.routed.map(esc).join(" + ")}</b>, boxes merged with NMS`
+      : `unsure (${why}), routed to <b>${esc(g.routed[0])} expert</b> (top-2 disabled)`;
   } else {
     route.innerHTML = `routed to <b>${esc(g.routed[0])} expert</b>`;
+  }
+  if (kind === "b" && g.probe && g.zeroshot && !manual) {         // the two votes the blend is made of
+    const top = (v) => { const i = v.indexOf(Math.max(...v)); return `${g.classes[i]} ${pct(v[i])}%`; };
+    votes.textContent = `votes: probe ${top(g.probe)} · zero-shot ${top(g.zeroshot)}`;
+    votes.hidden = false;
   }
   const t = r && r.moe;
   $(".timing", p.el).textContent = t
@@ -756,12 +796,12 @@ function buildCompare() {
     repRows.push(row(`mAP@50:95 · ${dom(terr)} test set`, rep("map5095", terr), "high", f3));
   }
   if (ablOn && terr !== "vegetation" && dom("vegetation")) {
-    repRows.push(row(`mAP@50 · ${dom("vegetation")} test set`, rep("map50", "vegetation"), "high", f3, "The SAHI ablation was only evaluated on Heridal"));
+    repRows.push(row(`mAP@50 · ${dom("vegetation")} test set`, rep("map50", "vegetation"), "high", f3, "Baseline + SAHI was only evaluated on Heridal"));
     repRows.push(row(`mAP@50:95 · ${dom("vegetation")} test set`, rep("map5095", "vegetation"), "high", f3));
   }
   repRows.push(row("mAP@50 · mean of the 3 test sets", rep("map50", "mean"), "high", f3));
   repRows.push(row("mAP@50:95 · mean of the 3 test sets", rep("map5095", "mean"), "high", f3));
-  sections.push({ title: "Reported on the full test sets (report, Table 3)", rows: repRows });
+  sections.push({ title: "Reported on the full test sets (from the report)", rows: repRows });
 
   const notes = [];
   if (gt) {
@@ -774,18 +814,30 @@ function buildCompare() {
   notes.push((gt ? "Per-image numbers are not comparable with the full-test-set numbers from the report."
                   : "The reported rows are full-test-set numbers from the report, not results for this image.") +
     (terr && dom(terr) ? ` “${dom(terr)} test set” is the terrain the gate predicted for this image (${terr}).` : ""));
+  if (status.reported_note) notes.push(status.reported_note);
   if (ablOn) {
     const sh = status.sahi;
     const merge = sh.postprocess === "greedynmm" ? `greedy NMM (${sh.match_metric.toUpperCase()} ≥ ${sh.match_threshold})` : `NMS (${sh.match_metric.toUpperCase()} ≥ ${sh.match_threshold})`;
     notes.push(`SAHI: ${sh.slice_size}×${sh.slice_size} tiles, ${Math.round(sh.overlap * 100)}% overlap${sh.standard_pred ? ", plus one whole-image pass" : ""}; each pass keeps boxes with NMS IoU ${sh.tile_nms_iou} (up to ${sh.tile_max_det}); all passes merged with ${merge}. Settings mirror the team repo's baselines/sahi run.`);
-    if (status.ablation_note) notes.push(status.ablation_note);
+    (status.ablation_note || "").split(/\n+/).filter(Boolean).forEach((t) => notes.push(t));   // one bullet per paragraph
   }
   const manualRoute = vis.find((r) => r.moe && r.moe.manual);
+  const viaB = !manualRoute && vis.some((r) => r.moe && r.moe.gate === "b");
+  if (viaB) notes.push(`Mixture of Experts${ablOn ? " (and + SAHI)" : ""} was routed by Gate B, the CLIP semantic gate (frozen CLIP features, a trained probe blended with zero-shot text prompts). It adds the runner-up expert when the two votes disagree or the blend is below τ; Gate A, the report's MobileNetV3 gate, is the default.`);
   if (manualRoute) notes.push(`Mixture of Experts${ablOn ? " (and + SAHI)" : ""} was routed manually to the ${manualRoute.moe.manual} expert: the gate was skipped, so those columns show that expert whatever the image is.`);
-  if (ablOn && vis.some((r) => r.moe && r.moe.expert_set === "tile"))
-    notes.push("Mixture of Experts + SAHI uses the three tile-trained experts, so it differs from the MoE panel in training as well as in inference: a gain or loss cannot be credited to SAHI alone. (On a vegetation image it runs exactly the report's tile-trained baseline: compare it with Baseline + SAHI to see the effect of the training.)");
+  if (ablOn && vis.some((r) => r.moe && r.moe.expert_set === "tile")) {
+    const { plainT, sahiT, tt } = moeSahiModes(), list = (a) => a.join(" and ");
+    const parts = [];
+    if (plainT.length) parts.push(`${list(plainT)}: plain, one pass over the whole image with the same checkpoint${plainT.length > 1 ? "s" : ""} as the MoE panel`);
+    if (sahiT.length) parts.push(`${list(sahiT)}: on tiles with SAHI` + (sahiT.some((c) => tt.includes(c)) ? ", using the tile-trained model" : ""));
+    let txt = `Mixture of Experts + SAHI runs the routed expert like this: ${parts.join("; ")}.`;
+    if (plainT.length) txt += ` For an image routed to ${plainT.join(" or ")} the two MoE panels therefore give the same boxes (no tiles).`;
+    if (tt.length) txt += ` Routed to ${list(tt)} they also differ in training, so a gain or loss there cannot be credited to SAHI alone.` +
+      (tt.includes("vegetation") && sahiT.includes("vegetation") ? " (On a vegetation image MoE + SAHI runs exactly the tile-trained baseline: compare it with Baseline + SAHI to see the effect of the training.)" : "");
+    notes.push(txt);
+  }
   if (ablOn && vis.some((r) => r.sahi && !Object.keys(bench(r.id)).length))
-    notes.push("SAHI columns without reported numbers (multi-domain models, MoE) are new exploratory runs: the report evaluated SAHI only for the baseline and a tile-trained baseline, on Heridal.");
+    notes.push("SAHI columns without reported numbers (the multi-domain models) are new exploratory runs: the team's SAHI study did not cover them.");
   if (vis.some((r) => r.synthetic)) notes.push("SYNTHETIC columns use generated boxes (checkpoint missing): their per-image numbers are not model results.");
   return { models, groups, grouped, sections, notes };
 }
@@ -1077,8 +1129,8 @@ function exportPNG() {
       const g = res.gate, mo = r.moe;
       let line = null;
       if (mo.manual) line = `Routing: manual → ${mo.manual} expert (gate skipped)` + (mo.experts ? ` · ${mo.experts.map((e) => e.file).join(", ")}` : "");
-      else if (m.type === "moe" && g.probs) line = `Gate: ${g.classes.map((c, k) => `${c} ${(g.probs[k] * 100).toFixed(0)}%`).join(" · ")}  →  ${g.top2 ? "top-2: " + g.routed.join(" + ") : g.routed[0] + " expert"}`;
-      else if (mo.experts) line = `Gate → ${mo.routed.join(" + ")} · ${mo.experts.map((e) => e.file).join(", ")}`;
+      else if (m.type === "moe" && g.probs) line = `${gateName(g.kind)}: ${g.classes.map((c, k) => `${c} ${(g.probs[k] * 100).toFixed(0)}%`).join(" · ")}  →  ${g.top2 ? "top-2: " + g.routed.join(" + ") : g.routed[0] + " expert"}`;
+      else if (mo.experts) line = `${gateName(mo.gate)} → ${mo.routed.join(" + ")} · ${mo.experts.map((e) => e.file).join(", ")}`;
       if (line) { ctx.fillStyle = "#e6edf3"; ctx.font = font(600, 17); ctx.fillText(fit(line, cellW - 32), x + 16, fy + 92); }
     }
   });

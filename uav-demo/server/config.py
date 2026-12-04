@@ -46,6 +46,7 @@ class ModelEntry:
     group: str = "main"          # "main" panels always run; "ablation" panels run on request (SAHI)
     base: str | None = None      # SAHI panels: id of the model whose detector runs on the tiles
     expert_set: str = "standard" # SAHI panel wrapping the MoE: "standard" experts or the "tile"-trained ones
+    expert_mode: dict[str, str] = field(default_factory=dict)  # MoE + SAHI: terrain -> "plain" | "sahi" (missing = sahi)
 
 
 @dataclass
@@ -55,6 +56,14 @@ class GateConfig:
     threshold: float
     top2: bool
     merge_iou: float
+
+
+@dataclass
+class GateBConfig:
+    """Gate B: frozen CLIP image encoder + the team's trained probe / text prompts (repo: --gate semantic)."""
+    checkpoint: Path
+    clip_weights: Path | None = None   # optional local copy of the CLIP weights (otherwise downloaded once, then cached)
+    scale: float = 100.0               # CLIP logit scale of the zero-shot vote (the repo's default)
 
 
 @dataclass
@@ -73,8 +82,10 @@ class Config:
     domains: dict[str, str]
     models: list[ModelEntry]
     sahi: SahiSettings = field(default_factory=SahiSettings)
+    gate_b: GateBConfig | None = None
     experts_tile: dict[str, Path] = field(default_factory=dict)   # tile-trained experts (MoE + SAHI)
     ablation_note: str = ""
+    reported_note: str = ""       # provenance of the 'Reported' rows, shown under the comparison table
     labels_dirs: list[Path] = field(default_factory=list)   # searched (recursively) for <image stem>.txt
     gt_class_ids: set[int] | None = None                     # None: every label line is a person
 
@@ -100,6 +111,13 @@ def load_config(path: Path = CONFIG_PATH) -> Config:
         merge_iou=float(g.get("merge_iou", 0.5)),
     )
 
+    gb = raw.get("gate_b") or {}
+    gate_b = GateBConfig(
+        checkpoint=resolve_ckpt(gb.get("checkpoint", "ckp/semantic_gate.pt")),  # type: ignore[arg-type]
+        clip_weights=(Path(gb["clip_weights"]).expanduser() if gb.get("clip_weights") else None),
+        scale=float(gb.get("scale", 100.0)),
+    )
+
     experts = {k: resolve_ckpt(v) for k, v in raw["experts"].items()}
     missing_experts = [c for c in gate.classes if c not in experts]
     if missing_experts:
@@ -116,6 +134,7 @@ def load_config(path: Path = CONFIG_PATH) -> Config:
             group=m.get("group", "main"),
             base=m.get("base"),
             expert_set=m.get("expert_set", "standard"),
+            expert_mode={str(k): str(v) for k, v in (m.get("expert_mode") or {}).items()},
         )
         for m in raw["models"]
     ]
@@ -134,6 +153,13 @@ def load_config(path: Path = CONFIG_PATH) -> Config:
             lacking = [c for c in gate.classes if c not in experts_tile]
             if lacking:
                 raise ValueError(f"models.yaml: '{m.id}' uses expert_set 'tile' but experts_tile has no entry for {lacking}")
+    for m in models:
+        bad = {k: v for k, v in m.expert_mode.items() if v not in ("plain", "sahi")}
+        unknown = [k for k in m.expert_mode if k not in gate.classes]
+        if bad:
+            raise ValueError(f"models.yaml: '{m.id}' expert_mode values must be 'plain' or 'sahi': {bad}")
+        if unknown:
+            raise ValueError(f"models.yaml: '{m.id}' expert_mode names terrain(s) {unknown} that are not gate classes {gate.classes}")
     ids = {m.id for m in models}
     for m in models:
         if m.base and m.base not in ids:
@@ -161,12 +187,14 @@ def load_config(path: Path = CONFIG_PATH) -> Config:
         allow_synthetic=allow,
         yolov5_dir=yolov5_dir,
         gate=gate,
+        gate_b=gate_b,
         experts=experts,  # type: ignore[arg-type]
         experts_tile=experts_tile,  # type: ignore[arg-type]
         domains=dict(raw.get("domains", {})),
         models=models,
         sahi=SahiSettings(**{k: v for k, v in (raw.get("sahi") or {}).items() if k in SahiSettings.__dataclass_fields__}),
         ablation_note=str(raw.get("ablation_note", "")),
+        reported_note=str(raw.get("reported_note", "")),
         labels_dirs=labels_dirs,
         gt_class_ids={int(c) for c in cls_ids} if cls_ids else None,
     )

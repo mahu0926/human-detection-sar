@@ -15,6 +15,7 @@ from . import __version__
 from .config import ROOT, load_config
 from .imaging import decode_image
 from .registry import Registry
+from .routing import parse_route
 
 logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(message)s")
 log = logging.getLogger("demo.api")
@@ -74,13 +75,13 @@ def detect(file: UploadFile = File(...), labels: Optional[UploadFile] = File(Non
     if group not in ("main", "ablation"):
         raise HTTPException(400, "group must be 'main' or 'ablation'")
     ids = [x.strip() for x in only.split(",") if x.strip()]
-    route = route.strip().lower()
-    if route in ("", "auto", "gate"):
-        route = ""
-    elif route not in reg.cfg.gate.classes:
-        raise HTTPException(400, f"route must be 'auto' or one of {reg.cfg.gate.classes}")
-    log.info("detect %s | group=%s only=%s route=%s", prep.name, group, ",".join(ids) or "all", route or "auto")
-    return JSONResponse(reg.run(prep, gt, source, group, ids or None, route or None))
+    try:
+        route, gate_kind = parse_route(route, reg.cfg.gate.classes)
+    except ValueError as e:
+        raise HTTPException(400, str(e)) from e
+    log.info("detect %s | group=%s only=%s route=%s", prep.name, group, ",".join(ids) or "all",
+             route or ("gate_b" if gate_kind == "b" else "auto (gate A)"))
+    return JSONResponse(reg.run(prep, gt, source, group, ids or None, route or None, gate_kind))
 
 
 @app.get("/")

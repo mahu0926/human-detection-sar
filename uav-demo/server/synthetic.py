@@ -6,7 +6,7 @@ loudly - these are NOT predictions of any trained model.
 
 The fake output is deterministic per image (seeded by the file hash) and
 "coherent" across models: one hidden set of people per image, and each fake
-model finds a subset of them with a probability taken from its Table 3
+model finds a subset of them with a probability taken from its reported
 mAP@50 for the (heuristically guessed) terrain.
 """
 from __future__ import annotations
@@ -104,3 +104,27 @@ class SyntheticGate:
 
     def predict(self, prep: Prepared) -> np.ndarray:
         return heuristic_terrain_probs(prep, self.classes)
+
+    def infer(self, prep: Prepared) -> dict:
+        return {"probs": self.predict(prep), "unsure": None}
+
+
+class SyntheticSemanticGate:
+    """Stand-in for Gate B: the same colour/texture guess, perturbed per image, so the two gates can disagree
+    like real ones do.  Two fake votes are blended exactly as the real gate blends them."""
+
+    synthetic = True
+
+    def __init__(self, classes: list[str], alpha: float = 0.5, tau: float = 0.6):
+        self.classes, self.alpha, self.tau = classes, alpha, tau
+
+    def infer(self, prep: Prepared) -> dict:
+        base = np.log(heuristic_terrain_probs(prep, self.classes) + 1e-9)
+        rng = np.random.default_rng(int(prep.sha[32:48], 16))
+        probe = _softmax(base * 1.1 + rng.normal(0, 0.9, len(self.classes)))
+        zero = _softmax(base * 0.6 + rng.normal(0, 0.9, len(self.classes)))
+        blend = self.alpha * probe + (1 - self.alpha) * zero
+        disagree = bool(probe.argmax() != zero.argmax())
+        low = bool(blend.max() < self.tau)
+        return {"probs": blend, "probe": probe, "zeroshot": zero, "unsure": disagree or low,
+                "disagree": disagree, "low_confidence": low, "tau": self.tau, "alpha": self.alpha}

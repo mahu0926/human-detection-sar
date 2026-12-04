@@ -40,6 +40,9 @@ if [[ $LITE -eq 0 ]]; then
   echo ">> installing yolov5 requirements (includes torch + torchvision; this can take a few minutes)"
   pip install -r third_party/yolov5/requirements.txt
 
+  echo ">> installing open_clip_torch (Gate B, the CLIP semantic gate)"
+  pip install --quiet "open_clip_torch>=2.24" || echo "!! open_clip_torch failed to install: the Gate B button will report an error; Gate A and every other panel are unaffected"
+
   python - <<'EOF'
 import torch
 dev = "cuda" if torch.cuda.is_available() else ("mps" if getattr(torch.backends, "mps", None) and torch.backends.mps.is_available() else "cpu")

@@ -47,9 +47,13 @@ class ConfigTests(unittest.TestCase):
         from server.config import load_config
         c = load_config()
         by_id = {m.id: m for m in c.models}
+        # MoE + SAHI: the tile-trained Heridal model for vegetation, the SAME files as the plain MoE for the other two
         self.assertEqual({t: p.name for t, p in c.experts_tile.items()},
-                         {"maritime": "expert_maritime_tile.pt", "urban": "expert_urban_tile.pt",
+                         {"maritime": "expert_maritime.pt", "urban": "expert_urban.pt",
                           "vegetation": "expert_vegetation_tile.pt"})
+        self.assertEqual(c.experts_tile["maritime"], c.experts["maritime"])
+        self.assertEqual(c.experts_tile["urban"], c.experts["urban"])
+        self.assertNotEqual(c.experts_tile["vegetation"], c.experts["vegetation"])
         self.assertEqual(by_id["moe_sahi"].expert_set, "tile")
         self.assertEqual(by_id["moe"].expert_set, "standard")                 # the plain MoE keeps the original experts
         self.assertEqual({t: p.name for t, p in c.experts.items()},
@@ -62,10 +66,33 @@ class ConfigTests(unittest.TestCase):
         self.assertTrue(all(m.base for m in c.models if m.type == "sahi"))
         self.assertEqual(c.experts_tile["vegetation"].name, "expert_vegetation_tile.pt")
 
-    def test_the_reports_tile_trained_numbers_survive_in_the_footnote(self):
+    def test_the_sahi_study_numbers_survive_in_the_footnote(self):
         from server.config import load_config
         note = load_config().ablation_note
-        for text in ("0.810", "0.435", "0.455", "0.574", "0.622", "0.294"):
+        for text in ("0.790", "0.356", "0.622", "0.294", "0.816", "0.448", "0.455", "0.597",     # Heridal
+                     "0.851", "0.833", "0.986", "0.962",                                          # SeaDronesSee, NITC
+                     "0.894", "0.565", "0.888", "0.538", "5,446", "1,177", "3,796"):              # MoE (+ SAHI)
+            self.assertIn(text, note)
+        self.assertNotIn("0.810", note)                                                           # the superseded numbers
+        self.assertNotIn("0.574", note)
+
+    def test_reported_numbers_of_the_moe_rows_are_the_team_split_results(self):
+        from server.config import load_config
+        by_id = {m.id: m for m in load_config().models}
+        for mid, m50, m95 in (("moe", {"vegetation": 0.801, "maritime": 0.872, "urban": 0.992, "mean": 0.888},
+                                      {"vegetation": 0.369, "maritime": 0.445, "urban": 0.800, "mean": 0.538}),
+                              ("moe_sahi", {"vegetation": 0.820, "maritime": 0.872, "urban": 0.992, "mean": 0.894},
+                                           {"vegetation": 0.448, "maritime": 0.445, "urban": 0.800, "mean": 0.565})):
+            self.assertEqual(by_id[mid].benchmark["map50"], m50, mid)
+            self.assertEqual(by_id[mid].benchmark["map5095"], m95, mid)
+        self.assertEqual(by_id["md_weighted"].benchmark["map50"]["mean"], 0.888)                  # re-scored with the MoE script
+        self.assertEqual(by_id["md_weighted"].benchmark["map5095"]["mean"], 0.545)
+        self.assertEqual(by_id["baseline_sahi"].benchmark["map50"], {"vegetation": 0.622})        # Heridal only
+
+    def test_reported_note_explains_where_the_rows_come_from(self):
+        from server.config import load_config
+        note = load_config().reported_note
+        for text in ("in the report", "0.893", "0.549", "top-1"):
             self.assertIn(text, note)
 
     def test_bad_expert_set_is_rejected(self):
@@ -78,7 +105,7 @@ class ConfigTests(unittest.TestCase):
 
     def test_tile_expert_set_needs_an_entry_per_terrain(self):
         from server.config import load_config
-        text = (ROOT / "models.yaml").read_text().replace("  urban:      ckp/expert_urban_tile.pt\n", "", 1)
+        text = (ROOT / "models.yaml").read_text().replace("  urban:      ckp/expert_urban.pt\n", "", 1)
         with tempfile.TemporaryDirectory() as d:
             p = Path(d) / "m.yaml"; p.write_text(text)
             with self.assertRaises(ValueError):
@@ -116,7 +143,10 @@ class RegistryTests(unittest.TestCase):
         self.assertEqual([r["id"] for r in main], ["baseline", "md_downsampled", "md_weighted", "moe"])
         self.assertEqual([r["id"] for r in abl], ["baseline_sahi", "md_downsampled_sahi", "md_weighted_sahi", "moe_sahi"])
         for r in abl:
-            self.assertEqual(r["sahi"]["n_tiles"], 12)                # 2000x1500 -> 4 columns x 3 rows
+            if r["id"] == "moe_sahi":                                  # tiles only when the vegetation expert (SAHI) was routed
+                self.assertEqual(r["sahi"]["n_tiles"], 12 if "vegetation" in r["moe"]["routed"] else 0)
+            else:
+                self.assertEqual(r["sahi"]["n_tiles"], 12)            # 2000x1500 -> 4 columns x 3 rows
 
     def test_only_runs_just_the_requested_models(self):
         r = self.reg.run(self.prep, group="ablation", only=["moe_sahi"])["results"]
@@ -136,8 +166,10 @@ class RegistryTests(unittest.TestCase):
     def test_moe_sahi_reports_which_expert_files_ran(self):
         r = self.reg.run(self.prep, group="ablation", only=["moe_sahi"])["results"][0]
         self.assertEqual(r["moe"]["expert_set"], "tile")
-        files = [e["file"] for e in r["moe"]["experts"]]
-        self.assertTrue(files and all(f.endswith("_tile.pt") for f in files), files)
+        expected = {"maritime": "expert_maritime.pt", "urban": "expert_urban.pt", "vegetation": "expert_vegetation_tile.pt"}
+        files = [(e["terrain"], e["file"]) for e in r["moe"]["experts"]]
+        self.assertTrue(files)
+        self.assertEqual(files, [(t, expected[t]) for t, _ in files])
         self.assertEqual([e["terrain"] for e in r["moe"]["experts"]], r["moe"]["routed"])
 
     def test_plain_moe_still_runs_the_original_experts(self):
@@ -161,8 +193,8 @@ class RegistryTests(unittest.TestCase):
         for terrain in ("maritime", "urban", "vegetation"):
             r = self.reg.run(self.prep, group="ablation", only=["moe_sahi"], route=terrain)["results"][0]
             self.assertEqual(r["moe"]["manual"], terrain)
-            self.assertEqual([(e["terrain"], e["file"]) for e in r["moe"]["experts"]],
-                             [(terrain, f"expert_{terrain}_tile.pt")])
+            file = "expert_vegetation_tile.pt" if terrain == "vegetation" else f"expert_{terrain}.pt"
+            self.assertEqual([(e["terrain"], e["file"]) for e in r["moe"]["experts"]], [(terrain, file)])
             self.assertEqual(r["moe"]["gate_ms"], 0.0)
 
     def test_without_a_route_the_gate_decides_as_before(self):
@@ -185,6 +217,9 @@ class RegistryTests(unittest.TestCase):
         self.assertEqual(keys("moe", "urban"), ["expert:urban"])                # no gate, no other experts
         self.assertEqual(keys("moe_sahi", "urban"), ["expert_tile:urban"])
         self.assertEqual(keys("baseline", "urban"), ["baseline"])               # not a MoE: unaffected
+
+    def test_status_says_only_the_vegetation_expert_is_tile_trained(self):
+        self.assertEqual(self.reg.status()["tile_trained"], ["vegetation"])
 
     def test_status_exposes_the_pairing(self):
         models = {m["id"]: m for m in self.reg.status()["models"]}

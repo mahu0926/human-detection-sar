@@ -27,5 +27,32 @@ class SegmentedControlTests(unittest.TestCase):
         self.assertIn(".route-seg button", self.js)
 
 
+class RoutingChoiceTests(unittest.TestCase):
+    """Gate A (default), Gate B and the manual terrains are one choice; every value the page sends must be one the
+    server accepts, and Gate A must stay the preselected button."""
+
+    js = (STATIC / "app.js").read_text()
+
+    def test_gate_a_is_the_default_and_preselected(self):
+        self.assertIn('route: "auto"', self.js)
+        self.assertRegex(self.js, r'data-route="auto" class="on" aria-pressed="true"')
+
+    def test_gate_b_button_exists_and_is_not_preselected(self):
+        self.assertRegex(self.js, r'data-route="gate_b" aria-pressed="false"')
+
+    def test_every_route_value_the_page_sends_is_accepted_by_the_server(self):
+        import sys
+        sys.path.insert(0, str(STATIC.parent))
+        from server.routing import parse_route
+        classes = ["maritime", "urban", "vegetation"]
+        sent = set(re.findall(r'data-route="([a-z_]+)"', self.js)) | set(classes)
+        self.assertTrue({"auto", "gate_b"} <= sent)
+        for v in sent:
+            parse_route("" if v == "auto" else v, classes)        # raises ValueError if the server would answer 400
+
+    def test_the_manual_buttons_are_still_one_per_terrain(self):
+        self.assertIn("state.status.gate.classes.map", self.js)
+
+
 if __name__ == "__main__":
     unittest.main()

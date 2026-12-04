@@ -204,6 +204,8 @@ button.primary:hover:not(:disabled) { background: #2a7af7; }
 .route-ctl { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 2px 0 8px; }
 .route-label { color: var(--muted); font-size: 12px; }
 .route-seg button { padding: 4px 9px; font-size: 12px; }
+.route-seg button:disabled { opacity: .45; cursor: not-allowed; }
+.route.votes { margin-top: 0; font-size: 12px; }
 .gate-bars.bypassed { opacity: .4; }
 .gate-bars.bypassed .gbar.routed .gtrack i { background: var(--muted); }
 .muted { color: var(--muted); }

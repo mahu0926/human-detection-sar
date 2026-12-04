@@ -17,7 +17,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 
 YOLO_FILES = ["baseline", "multidomain_downsampled", "multidomain_weighted",
-              "expert_maritime", "expert_urban", "expert_vegetation", "expert_maritime_tile", "expert_urban_tile", "expert_vegetation_tile"]
+              "expert_maritime", "expert_urban", "expert_vegetation", "expert_vegetation_tile"]
 
 
 def main() -> None:
@@ -55,6 +55,18 @@ def main() -> None:
     gate.classifier[3] = nn.Linear(gate.classifier[3].in_features, 3)
     torch.save({"model_state_dict": gate.state_dict()}, out / "gate.pt")
     print("wrote", out / "gate.pt")
+
+    # Gate B: random probe / text weights in the team repo's semantic_gate.pt layout (no "prompts" key, so the
+    # CLIP self-check is skipped).  The real CLIP encoder still runs (open_clip + a one-off weights download), so
+    # the routing it produces is noise - it only exercises loading and plumbing.
+    g = torch.Generator().manual_seed(7)
+    torch.save({
+        "head_w": torch.randn(3, 512, generator=g) * 0.05, "head_b": torch.zeros(3),
+        "text_w": torch.nn.functional.normalize(torch.randn(3, 512, generator=g), dim=-1),
+        "alpha": 0.5, "tau": 0.6, "class_names": ["maritime", "urban", "vegetation"],
+        "clip_model": "ViT-B-32", "clip_pretrained": "openai",
+    }, out / "semantic_gate.pt")
+    print("wrote", out / "semantic_gate.pt")
 
 
 if __name__ == "__main__":

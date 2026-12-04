@@ -38,13 +38,31 @@ sahi:
   tile_nms_iou: 0.45
   tile_max_det: 1000
 
-# Shown under the comparison table whenever the SAHI ablation panels are on.
+# Shown under the comparison table whenever the SAHI ablation panels are on (one bullet per paragraph).
 ablation_note: >-
-  SAHI numbers are from report section 5: measured on Heridal only, scored with SAHI's COCO-style
-  evaluator (not val.py).  Baseline + SAHI: mAP@50 0.622, mAP@50:95 0.294.  The tile-trained baseline +
-  SAHI: 0.810 / 0.435 (20 additional epochs of training; mean average recall 0.455 -> 0.574).  That
-  tile-trained model is the vegetation expert of Mixture of Experts + SAHI, so on a vegetation image
-  (or with Routing set to Vegetation) the MoE + SAHI panel runs exactly it.
+  SAHI numbers are from the team's SAHI study, scored with SAHI's COCO-style evaluator (eval_sahi), so compare
+  them with each other, not with the val.py columns.  Heridal, mAP@50 / mAP@50:95: baseline without slicing
+  0.790 / 0.356; Baseline + SAHI on 640 px tiles 0.622 / 0.294 (1280 px: 0.690 / 0.312, 1920 px: 0.730 / 0.337);
+  the tile-trained baseline 0.114 / 0.032 without slicing but 0.816 / 0.448 with SAHI (mean average recall
+  0.455 -> 0.597).  SeaDronesSee: maritime expert 0.851 / 0.421, with SAHI 0.818 / 0.400, tile-trained with SAHI
+  0.833 / 0.404.  NITC: urban expert 0.986 / 0.773, with SAHI 0.941 / 0.708, tile-trained with SAHI 0.962 / 0.726.
+  Only the tile-trained Heridal model with SAHI beats its regular model.  That tile-trained model is the
+  vegetation expert of Mixture of Experts + SAHI, so on a vegetation image (or with Routing set to Vegetation) the
+  MoE + SAHI panel runs exactly it.
+
+  Mixture of Experts + SAHI (SAHI on the vegetation expert only, maritime and urban plain) scores 0.894 / 0.565
+  on the mean of the 3 test sets, against 0.888 / 0.538 without SAHI.  Totals over the 3 test sets at
+  confidence >= 0.25, IoU >= 0.5: 5,446 people found (5,426 without SAHI), 1,177 false alarms (914), 581 missed
+  (601), at about 0.22 s per image instead of 0.09.  SAHI on all three experts finds more people (5,557, 470
+  missed) but raises the false alarms to 3,796 (mAP@50 0.875, mAP@50:95 0.530, 0.36 s per image).
+
+# Shown under the comparison table, below the per-image notes, wherever the "Reported" rows are.
+reported_note: >-
+  Reported rows: Baseline and the two Multi-domain models are the numbers in the report.  Mixture of Experts and
+  Mixture of Experts + SAHI are the team's later results on the shared test sets (Heridal 159 images,
+  SeaDronesSee 1,047, NITC 182; top-1 routing, clean gate, retrained maritime expert), and the mean of Weighted
+  multi-domain is re-scored with the same script (0.888 / 0.545; the report's own val.py run gave 0.893 / 0.549).
+  All are YOLOv5 val.py-style scores, but they come from separate runs: compare columns of one source with each other.
 
 # What to do when a checkpoint file is missing:
 #   true  -> that model returns clearly-labelled SYNTHETIC boxes (UI preview)
@@ -65,18 +83,36 @@ gate:
   top2: true          # report's optional top-2 mode
   merge_iou: 0.5      # NMS IoU used to merge the two experts' boxes
 
+# --- Gate B (optional, opt-in): CLIP semantic gate ---------------------------
+# The team repo's `--gate semantic`: a frozen CLIP ViT-B/32 image encoder, a trained linear probe and zero-shot
+# text prompts, blended 50/50 (alpha, tau and the class order are stored in the checkpoint).  It is "unsure" when
+# the two votes pick different terrains or the blend is below tau; the router then adds the runner-up expert
+# (top-2, merged like Gate A's).  Pick it with Routing -> "Gate B" in the page; Gate A stays the default.
+#   checkpoint    = the repo's weights/semantic_gate.pt (15 KB), copied to ckp/
+#   clip_weights  = optional local CLIP file (open_clip_pytorch_model.bin).  Leave null to let open_clip fetch the
+#                   OpenAI ViT-B/32 weights (~350 MB) on the first run; they are cached afterwards.
+# Needs `pip install open_clip_torch`.  Without the checkpoint the Gate B button works in synthetic mode only
+# (and is disabled with --strict).
+gate_b:
+  checkpoint: ckp/semantic_gate.pt
+  clip_weights: null
+  scale: 100.0
+
 # --- MoE experts (one YOLOv5s each) ----------------------------------------
 experts:
   maritime:   ckp/expert_maritime.pt     # trained on SeaDronesSee
   urban:      ckp/expert_urban.pt        # trained on NITC Person Rescue
   vegetation: ckp/expert_vegetation.pt   # trained on Heridal
 
-# --- Tile-trained experts (used only by "Mixture of Experts + SAHI", never by the plain MoE panel) -----
-# Same gate, same routing; each expert was fine-tuned on 640 px full-resolution tiles so that SAHI's tiles
-# look like its training data.  The vegetation file is the report's tile-trained baseline (section 5).
+# --- Experts used by "Mixture of Experts + SAHI" (never by the plain MoE panel) --------------------------
+# Same gate, same routing.  Only the vegetation expert is a different file: the tile-trained Heridal model
+# (the report's tile-trained baseline, section 5; fine-tuned on 640 px full-resolution tiles so that SAHI's
+# tiles look like its training data).  Maritime and urban point at the SAME checkpoints as the plain MoE
+# above (the file is loaded once and shared).  How each expert is RUN is set by `expert_mode` on the
+# moe_sahi panel below (the team repo's configs/moe_mixed_sahi.yaml: maritime plain, urban plain, vegetation SAHI).
 experts_tile:
-  maritime:   ckp/expert_maritime_tile.pt
-  urban:      ckp/expert_urban_tile.pt
+  maritime:   ckp/expert_maritime.pt
+  urban:      ckp/expert_urban.pt
   vegetation: ckp/expert_vegetation_tile.pt
 
 # terrain -> test set the benchmark columns refer to
@@ -86,7 +122,8 @@ domains:
   urban:      NITC
 
 # --- Panels, in display order ----------------------------------------------
-# benchmark = Table 3 of the mid-semester report (per-domain test sets).
+# benchmark = reported mAP per test set (the three terrains) and their mean.  Baseline and the multi-domain models:
+# the report.  Mixture of Experts (+ SAHI): the team's runs on the shared test sets (see reported_note above).
 models:
   - id: baseline
     type: yolo
@@ -112,22 +149,23 @@ models:
     subtitle: "VisDrone → Heridal + SeaDronesSee + NITC, weighted sampling (α = 0.5)"
     checkpoint: ckp/multidomain_weighted.pt
     benchmark:
-      map50:   {vegetation: 0.835, maritime: 0.866, urban: 0.990, mean: 0.893}
-      map5095: {vegetation: 0.442, maritime: 0.441, urban: 0.814, mean: 0.549}
+      # per-test-set values: the report's val.py run; the mean is re-scored with the MoE script (report: 0.893 / 0.549)
+      map50:   {vegetation: 0.835, maritime: 0.866, urban: 0.990, mean: 0.888}
+      map5095: {vegetation: 0.442, maritime: 0.441, urban: 0.814, mean: 0.545}
 
   - id: moe
     type: moe
     name: Mixture of Experts
     subtitle: "MobileNetV3 terrain gate → maritime / urban / vegetation YOLOv5s expert"
     benchmark:
-      map50:   {vegetation: 0.801, maritime: 0.806, urban: 0.992, mean: 0.866}
-      map5095: {vegetation: 0.369, maritime: 0.371, urban: 0.800, mean: 0.514}
+      map50:   {vegetation: 0.801, maritime: 0.872, urban: 0.992, mean: 0.888}
+      map5095: {vegetation: 0.369, maritime: 0.445, urban: 0.800, mean: 0.538}
 
   # --- SAHI ablation: shown only when "SAHI ablation" is switched on in the page.  Each SAHI panel sits next
   # to the model it wraps (`base`): the same detector, run on every tile of the full-resolution image.
-  # Report section 5 evaluated only "Baseline + SAHI" and a tile-trained baseline + SAHI (on Heridal; the latter is
-  # the vegetation expert of "Mixture of Experts + SAHI"); SAHI on the other models is an exploratory extension
-  # and has no reported numbers.
+  # The team's SAHI study covered "Baseline + SAHI" (Heridal only), the domain experts and the tile-trained models;
+  # the tile-trained Heridal model is the vegetation expert of "Mixture of Experts + SAHI", which has its own
+  # numbers below.  SAHI on the multi-domain models is an exploratory extension and has no reported numbers.
   - id: baseline_sahi
     type: sahi
     group: ablation
@@ -156,6 +194,15 @@ models:
     type: sahi
     group: ablation
     base: moe
-    expert_set: tile                         # use the tile-trained experts (experts_tile above)
+    expert_set: tile                         # use the experts listed under experts_tile above
+    # How the routed expert runs (same keys as `experts.mode` in the team repo's configs/moe_mixed_sahi.yaml):
+    #   plain = one pass over the whole image, exactly like the MoE panel      sahi = tiles + one whole-image pass
+    # Here: maritime and urban plain, only the vegetation expert (tile-trained model) uses SAHI.  A terrain that is
+    # left out runs SAHI.  Set all three to `sahi` for configs/moe_tiles_sahi.yaml-style tiling of every expert
+    # (that config also swaps in tile-trained maritime and urban checkpoints: see experts_tile above).
+    expert_mode: {maritime: plain, urban: plain, vegetation: sahi}
     name: "Mixture of Experts + SAHI"
-    subtitle: "Gate picks the terrain on the whole image; that terrain's tile-trained expert runs on tiles (not in the report)"
+    subtitle: "Gate picks the terrain; vegetation runs the tile-trained model with SAHI, maritime and urban run plain (team's moe_mixed_sahi variant)"
+    benchmark:
+      map50:   {vegetation: 0.820, maritime: 0.872, urban: 0.992, mean: 0.894}
+      map5095: {vegetation: 0.448, maritime: 0.445, urban: 0.800, mean: 0.565}

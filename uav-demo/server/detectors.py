@@ -1,4 +1,4 @@
-"""Real inference: YOLOv5 detectors and the MobileNetV3 terrain gate.
+"""Real inference: YOLOv5 detectors and the two terrain gates (A: MobileNetV3, B: CLIP).
 
 torch / yolov5 are imported lazily so the UI-only (synthetic) mode runs with
 just the base requirements.
@@ -13,6 +13,7 @@ from pathlib import Path
 import numpy as np
 
 from .imaging import Prepared, letterbox_array
+from .semantic import ZERO_SHOT_SCALE, GateBState, decide, state_from_checkpoint
 
 log = logging.getLogger("demo.detectors")
 
@@ -201,7 +202,7 @@ class YoloDetector:
 
 
 # ---------------------------------------------------------------------------
-# Terrain gate: ImageNet-pretrained MobileNetV3-Large, 3-class head
+# Gate A: ImageNet-pretrained MobileNetV3-Large, 3-class head
 # ---------------------------------------------------------------------------
 class TerrainGate:
     synthetic = False
@@ -265,8 +266,100 @@ class TerrainGate:
     def predict(self, prep: Prepared) -> np.ndarray:
         import torch
 
+        # unchanged from v14: the whole image, then Resize(256) + CenterCrop(224).  (Gate B, below, uses the repo's
+        # 320 px / JPEG q95 copy `prep.gate_image`; the repo applies that copy to Gate A as well - not adopted here.)
         x = self.tf(prep.img).unsqueeze(0).to(self.device)
         with torch.no_grad():
             logits = self.model(x)
             probs = torch.softmax(logits.float(), dim=1)[0].cpu().numpy()
         return probs
+
+    def infer(self, prep: Prepared) -> dict:
+        """Same shape of answer as Gate B; Gate A has no "unsure" flag of its own (the registry applies the
+        report's max-probability < threshold rule)."""
+        return {"probs": self.predict(prep), "unsure": None}
+
+
+# ---------------------------------------------------------------------------
+# Gate B: frozen CLIP ViT-B/32 image encoder + trained linear probe + zero-shot text prompts (team repo: --gate semantic)
+# ---------------------------------------------------------------------------
+class SemanticGate:
+    synthetic = False
+
+    def __init__(self, path: Path, classes: list[str], device: str, scale: float = ZERO_SHOT_SCALE,
+                 clip_weights: Path | None = None):
+        import torch
+
+        self.device = device
+        self.path = path
+        self.scale = scale
+        install_pickle_shims()
+        try:                       # the file holds tensors and plain numbers only: refuse to run code from it if we can
+            ckpt = torch.load(str(path), map_location="cpu", weights_only=True)
+        except Exception:          # noqa: BLE001  (e.g. a newer file that also stores numpy arrays)
+            ckpt = torch.load(str(path), map_location="cpu", weights_only=False)
+        self.state: GateBState = state_from_checkpoint(ckpt)
+        if self.state.class_names != list(classes):
+            raise ValueError(f"Gate B was trained on classes {self.state.class_names} but models.yaml gate.classes is "
+                             f"{list(classes)}: the order must match")
+
+        try:
+            import open_clip
+        except ImportError as e:
+            raise RuntimeError("Gate B needs the open_clip package: run  pip install open_clip_torch  "
+                               "(then restart the demo)") from e
+        # Same call as the repo's load_clip() (open_clip's own ViT-B-32 definition, whatever activation it uses): the
+        # probe and the text embeddings stored in the checkpoint were made with exactly that build.
+        pretrained = str(clip_weights) if clip_weights is not None else self.state.clip_pretrained
+        if clip_weights is not None and not Path(clip_weights).is_file():  # a local copy instead of the one-off download
+            raise FileNotFoundError(f"gate_b.clip_weights: file not found: {clip_weights}")
+        try:
+            model, _train_tf, preprocess = open_clip.create_model_and_transforms(self.state.clip_model, pretrained=pretrained)
+        except Exception as e:  # noqa: BLE001
+            raise RuntimeError(
+                f"could not load CLIP {self.state.clip_model} ({self.state.clip_pretrained}): {type(e).__name__}: {e}. "
+                "The first run downloads the weights (~350 MB) from the Hugging Face hub, so it needs internet; "
+                "afterwards they are cached. Offline: download the OpenAI ViT-B/32 weights file once "
+                "(open_clip_model.safetensors or open_clip_pytorch_model.bin) and set gate_b.clip_weights in models.yaml.") from e
+        self.model = model.to(device).eval()
+        self.preprocess = preprocess
+        self.text_cos, self.warning = self._check_text_embeddings(ckpt.get("prompts"), open_clip)
+
+    def _check_text_embeddings(self, prompts, open_clip) -> tuple[float | None, str | None]:
+        """Fingerprint of the CLIP build: re-embed the checkpoint's own text prompts and compare them with the
+        text_w it stores.  Same weights + same open_clip definition -> cosine 1.0000; a different build (e.g. QuickGELU
+        vs GELU, another weights file) gives ~0.97, which would quietly degrade the routing, so say so."""
+        import torch
+        import torch.nn.functional as F
+
+        if not prompts:
+            return None, None
+        try:
+            tok = open_clip.get_tokenizer(self.state.clip_model)
+            rows = []
+            with torch.no_grad():
+                for name in self.state.class_names:
+                    e = F.normalize(self.model.encode_text(tok(list(prompts[name])).to(self.device)).float(), dim=-1).mean(0)
+                    rows.append(F.normalize(e, dim=-1).cpu().numpy())
+            mine = np.stack(rows)
+            ref = self.state.text_w / np.linalg.norm(self.state.text_w, axis=1, keepdims=True)
+            cos = float((mine * ref).sum(1).min())
+        except Exception as e:  # noqa: BLE001  (a missing tokenizer must not take Gate B down)
+            log.warning("Gate B: could not run the CLIP self-check: %s", e)
+            return None, None
+        if cos < 0.995:
+            msg = (f"CLIP self-check: the text embeddings in {self.path.name} differ from this CLIP build "
+                   f"(cosine {cos:.3f}, expected 1.000), so Gate B's routing may not match the team's. "
+                   "Use the same open_clip release as the repo's environment, or the same weights file.")
+            log.warning("Gate B: %s", msg)
+            return cos, msg
+        return cos, None
+
+    def infer(self, prep: Prepared) -> dict:
+        import torch
+        import torch.nn.functional as F
+
+        x = self.preprocess(prep.gate_image).unsqueeze(0).to(self.device)
+        with torch.no_grad():
+            feats = F.normalize(self.model.encode_image(x).float(), dim=-1)[0].cpu().numpy()
+        return decide(feats, self.state, self.scale)
